@@ -1,0 +1,79 @@
+name: Godot solo server integration
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  solo-network-integration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout Godot client
+        uses: actions/checkout@v5
+
+      - name: Checkout Python server V3.0
+        uses: actions/checkout@v5
+        with:
+          repository: CDidiou/aiematour
+          ref: v3.0
+          path: server
+
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+
+      - name: Install Python server
+        working-directory: server
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e .
+
+      - name: Start Python WebSocket server
+        working-directory: server
+        run: |
+          nohup python -m aiematour.server --host 127.0.0.1 --port 8766 > ../server.log 2>&1 &
+          echo $! > ../server.pid
+
+      - name: Wait for server
+        run: |
+          python - <<'PY'
+          import socket
+          import time
+
+          deadline = time.monotonic() + 30
+          while time.monotonic() < deadline:
+              try:
+                  with socket.create_connection(("127.0.0.1", 8766), timeout=1):
+                      print("Python server listening on 127.0.0.1:8766")
+                      break
+              except OSError:
+                  time.sleep(0.25)
+          else:
+              raise SystemExit("Python server did not start; see server.log")
+          PY
+
+      - name: Install Godot 4.8
+        uses: chickensoft-games/setup-godot@v2
+        with:
+          version: 4.8.0
+          use-dotnet: false
+
+      - name: Report versions
+        run: |
+          godot --version
+          python --version
+
+      - name: Import Godot project
+        run: godot --headless --editor --path . --quit
+
+      - name: Run real solo network integration
+        run: godot --headless --path . --script res://tests/integration/solo_server.gd
+
+      - name: Show Python server log on failure
+        if: failure()
+        run: cat server.log
