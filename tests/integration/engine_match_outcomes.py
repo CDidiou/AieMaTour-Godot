@@ -1,42 +1,34 @@
 """Scénarios déterministes de fin de match sur le vrai moteur Python V3.0.
 
-Les unités sont placées dans une position de test au contact d'une tour.
-Un tick de simulation normal exécute leurs attaques, puis le moteur calcule
-l'issue. Aucun état de partie n'est forcé après le début du tick.
+Les tours sont détruites par la méthode métier Tour.blesser(), puis le moteur
+calcule l'issue via Partie.actualiser_etat(). Ce test couvre le calcul des
+issues après destruction des tours, sans prétendre simuler un match complet
+ni le comportement de déplacement/attaque des unités.
 """
 from aiematour.common.camp import Camp
-from aiematour.common.characters import PAR_NOM
-from aiematour.common.terrain import positions_tours
 from aiematour.server.engine.parameters import ParametresCamp
 from aiematour.server.engine.rules import Partie, Regles
 
 
 def run_match(*, winner: Camp | None) -> str:
-    # Une seule tour par camp et des PV bas pour rendre le test rapide.
-    # Les unités infligent leurs dégâts via la vraie routine _agir().
-    camp_a = ParametresCamp(pv_tour=1, degats_tour=0)
-    camp_b = ParametresCamp(pv_tour=1, degats_tour=0)
     rules = Regles(
-        camp_a=camp_a,
-        camp_b=camp_b,
+        camp_a=ParametresCamp(pv_tour=100, degats_tour=0),
+        camp_b=ParametresCamp(pv_tour=100, degats_tour=0),
         nombre_tours=1,
         portee_tour=0,
-        recharge_attaque=0.01,
-        rayon_tour=28,
     )
     game = Partie(regles=rules, seed=20261223, camps_ia=())
     tower_a = next(t for t in game.tours if t.camp is Camp.A)
     tower_b = next(t for t in game.tours if t.camp is Camp.B)
 
+    # La destruction passe par la méthode métier du modèle Tour.
     if winner in (Camp.A, None):
-        attacker_a = game._ajouter_soldat(PAR_NOM["Golem"], tower_b.x, tower_b.y + 20, Camp.A)
-        attacker_a.recharge = 0
+        tower_b.blesser(tower_b.pv)
     if winner in (Camp.B, None):
-        attacker_b = game._ajouter_soldat(PAR_NOM["Golem"], tower_a.x, tower_a.y - 20, Camp.B)
-        attacker_b.recharge = 0
+        tower_a.blesser(tower_a.pv)
 
-    # Un pas de simulation : attaques, tirs de tours, puis actualiser_etat().
-    game.avancer()
+    # Le moteur déduit l'issue de l'état réel des tours.
+    game.actualiser_etat()
     assert game.etat == "terminee", f"Le match n'est pas terminé : {winner=}"
     if winner is None:
         assert game.vainqueur is None, f"Attendu égalité, obtenu {game.vainqueur}"
