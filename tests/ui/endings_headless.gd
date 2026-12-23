@@ -1,25 +1,34 @@
 extends SceneTree
-# Vérification headless de la présentation des fins de partie dans GameView.
+# Teste le branchement réel Lobby -> GameView pour les trois fins de partie.
 
-const GameView := preload("res://scripts/game/game_view.gd")
+const LobbyScene := preload("res://scenes/lobby/Lobby.tscn")
 
 func _initialize() -> void:
 	call_deferred("_run")
 
 
 func _run() -> void:
-	var game := GameView.new()
-	root.add_child(game)
+	var lobby = LobbyScene.instantiate()
+	root.add_child(lobby)
 	await process_frame
-	game.finish("VICTOIRE !", false)
-	assert(not game._playing, "Le jeu doit être arrêté après une victoire")
-	assert(game._end_title.text == "VICTOIRE !", "Titre victoire incorrect")
-	assert(game._replay.disabled, "Le rejeu doit attendre le retour au salon")
-	game.allow_replay()
-	assert(not game._replay.disabled, "Le rejeu doit être réactivé après retour salon")
-	game.finish("DÉFAITE", false)
-	assert(game._end_title.text == "DÉFAITE", "Titre défaite incorrect")
-	game.finish("ÉGALITÉ", false)
-	assert(game._end_title.text == "ÉGALITÉ", "Titre égalité incorrect")
-	print("[ui-endings] SUCCÈS : victoire, défaite, égalité et activation du rejeu")
+
+	lobby._partie_id = "test-victory"
+	lobby.api_client.expect_traffic = true
+	lobby._on_finished({"egalite": false, "vainqueur": "A", "raison": "tours_detruites"})
+	assert(lobby.game._end_title.text == "VICTOIRE !", "Titre victoire incorrect")
+	assert(lobby._partie_id == "", "partie_id non vidé après victoire")
+	assert(not lobby.api_client.expect_traffic, "Le suivi réseau doit s'arrêter après victoire")
+
+	lobby._partie_id = "test-defeat"
+	lobby._on_finished({"egalite": false, "vainqueur": "B", "raison": "tours_detruites"})
+	assert(lobby.game._end_title.text == "DÉFAITE", "Titre défaite incorrect")
+	assert(lobby._partie_id == "", "partie_id non vidé après défaite")
+
+	lobby._partie_id = "test-draw"
+	lobby._on_finished({"egalite": true, "vainqueur": null, "raison": "tours_detruites"})
+	assert(lobby.game._end_title.text == "ÉGALITÉ", "Titre égalité incorrect")
+	assert(lobby._partie_id == "", "partie_id non vidé après égalité")
+	assert(not lobby.api_client.expect_traffic, "Le suivi réseau doit s'arrêter après égalité")
+
+	print("[ui-endings] SUCCÈS : victoire, défaite, égalité et nettoyage de partie_id")
 	quit(0)
