@@ -36,7 +36,7 @@ jobs:
       - name: Start Python WebSocket server
         working-directory: server
         run: |
-          nohup python -m aiematour.server --host 127.0.0.1 --port 8766 > ../server.log 2>&1 &
+          PYTHONPATH=src nohup python ../tests/integration/server_fixture.py > ../server.log 2>&1 &
           echo $! > ../server.pid
 
       - name: Wait for server
