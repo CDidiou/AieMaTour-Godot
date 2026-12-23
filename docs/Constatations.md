@@ -407,7 +407,7 @@ Les logs confirment l'import du système de fichiers, l'enregistrement des class
 **Prochain jalon :** lancer un test d'intégration réel du parcours solo Godot ↔ serveur Python V3.0 et consigner les étapes, versions, logs et résultats.
 ---
 
-**Conclusion finale (mise à jour après ajout des tests complémentaires) :** le projet Godot importe et démarre sous Godot 4.8 headless. Un scénario automatisé a validé un véritable échange WebSocket avec le serveur Python V3.0 : authentification, salon solo, début de partie, snapshots, pose acceptée et vérifiée dans l'état reçu, abandon, fin de partie et rejeu. Des contrôles supplémentaires couvrant une coupure WebSocket, la reprise de session, la resynchronisation et le traitement client des fins victoire/défaite/égalité ont également réussi en CI (#6). G2 reste partiellement validée : les fins issues d'une partie complète, les erreurs réseau et Android restent à valider. Les fins de partie issues d'une simulation complète, les erreurs réseau, les essais interactifs et Android restent à valider.
+**Conclusion finale (mise à jour après les tests de destruction des tours) :** le projet Godot importe et démarre sous Godot 4.8 headless. Le parcours réseau solo, le rejeu, la reprise/resynchronisation et le traitement UI des trois issues passent en CI. Le moteur Python V3.0 confirme également les calculs victoire/défaite/égalité après destruction des tours. En revanche, la simulation d'un combat complet par les unités jusqu'à la destruction effective des tours et la transmission réseau de cette fin normale restent à démontrer. Les erreurs réseau exhaustives, les essais interactifs et Android restent également à valider. G2 n'est pas encore entièrement close.
 
 
 ## 9. Intégration réseau solo Godot ↔ Python V3.0 — premier run réussi
@@ -456,3 +456,24 @@ Deux contrôles supplémentaires ont été ajoutés au dépôt :
 **Limites restantes :** le test UI injecte des payloads représentatifs victoire/défaite/égalité dans le véritable gestionnaire de fin du Lobby ; il ne simule pas encore une partie complète gagnée/perdue par destruction de tours. Le test de reconnexion utilise une fermeture de socket volontaire et vérifie la reprise et la resynchronisation ; il ne couvre pas toutes les causes de fermeture ni les délais d'expiration. Aucun test manuel avec fenêtre Godot, aucun essai sur appareil Android et aucun export APK n'ont été effectués. Le dépôt ne contient pas `export_presets.cfg`, condition préalable à un export Android reproductible dans la CI.
 
 **Prochaines actions :** ajouter des tests de fermeture anormale, expiration de reprise et erreurs de protocole ; automatiser une fin de partie normale par destruction de tours si un scénario déterministe est disponible ; ajouter un preset Android debug et une validation d'export ; organiser ensuite un essai interactif sur appareil.
+
+## 11. Vérification des issues après destruction des tours — CI réussie
+
+Un scénario Python dédié a été ajouté : [`tests/integration/engine_match_outcomes.py`](https://github.com/CDidiou/AieMaTour-Godot/blob/main/tests/integration/engine_match_outcomes.py). Il utilise le vrai moteur Python V3.0 et les méthodes métier `Tour.blesser()` puis `Partie.actualiser_etat()` pour vérifier trois états :
+
+- destruction de la tour B uniquement : camp A vainqueur, victoire pour A et défaite pour B ;
+- destruction de la tour A uniquement : camp B vainqueur, défaite pour A et victoire pour B ;
+- destruction des deux tours : aucun vainqueur, égalité pour les deux camps.
+
+Le test est intégré au workflow `.github/workflows/godot-solo-integration.yml` après le test réseau solo.
+
+**Exécution réussie :**
+- **Run :** [51396768870 — intégration solo, run #13](https://github.com/CDidiou/AieMaTour-Godot/actions/runs/51396768870)
+- **Commit testé :** `2ead24142abf560e0b0d333b6f0f5b7d06745ee6`
+- **Job :** `solo-network-integration`, `completed / success`
+- **Godot :** `4.8.stable.official.6b1d9928d`
+- **Logs :** les trois assertions affichent `[engine-match] SUCCÈS`. Le parcours réseau solo (y compris reconnexion/resync) et le test UI victoire/défaite/égalité passent également sur ce run.
+
+**Portée exacte — attention :** ce test valide le calcul des issues du moteur après destruction des tours. Il applique les dégâts via `Tour.blesser()` puis appelle `Partie.actualiser_etat()`. Il ne simule pas encore un combat complet où les soldats se déplacent, attaquent et détruisent les tours au fil des ticks. Il ne valide donc pas encore le déroulement d'un match réel jusqu'à sa conclusion.
+
+**Prochaine étape pour la validation complète :** ajouter un scénario déterministe qui fait progresser `Partie.avancer()` jusqu'à la destruction effective des tours par les unités, puis vérifier que le serveur WebSocket transmet le résultat final au client Godot sans abandon artificiel.
