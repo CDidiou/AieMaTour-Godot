@@ -74,6 +74,9 @@ jobs:
       - name: Run real solo network integration
         run: godot --headless --path . --script res://tests/integration/solo_server.gd
 
+      - name: Test end-of-game UI states
+        run: godot --headless --path . --script res://tests/ui/endings_headless.gd
+
       - name: Show Python server log on failure
         if: failure()
         run: cat server.log
