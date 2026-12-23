@@ -1,0 +1,193 @@
+extends Control
+# Mode solo : formulaire de connexion, puis enchaînement salon -> partie -> rejouer.
+
+const GameView := preload("res://scripts/game/game_view.gd")
+const PREFS_PATH := "user://client.cfg"
+const DIFFICULTIES := ["decouverte", "facile", "normal", "difficile", "expert"]
+const DIFFICULTY_LABELS := ["Découverte", "Facile", "Normal", "Difficile", "Expert"]
+
+@onready var api_client = $ApiClient
+@onready var statut: Label = $MenuPrincipal/Statut
+@onready var menu: Control = $MenuPrincipal
+@onready var pseudo_input: LineEdit = $MenuPrincipal/CentreFormulaire/Formulaire/Pseudo
+@onready var address_input: LineEdit = $MenuPrincipal/CentreFormulaire/Formulaire/Adresse
+@onready var port_input: LineEdit = $MenuPrincipal/CentreFormulaire/Formulaire/Port
+@onready var difficulty_input: OptionButton = $MenuPrincipal/CentreFormulaire/Formulaire/Difficulte
+@onready var play_button: Button = $MenuPrincipal/CentreBoutons/Boutons/BoutonConnexion
+
+var game: GameView
+var _partie_id := ""
+var _starting := false # salon demandé, partie pas encore commencée
+var _action_count := 0
+
+
+func _ready() -> void:
+	game = GameView.new()
+	game.hide()
+	add_child(game)
+	game.deploy_requested.connect(_on_deploy_requested)
+	game.abandon_requested.connect(func(): api_client.send("abandonner", {}, _partie_id))
+	game.replay_requested.connect(func():
+		_starting = true
+		api_client.send("pret"))
+	game.leave_requested.connect(_on_leave_requested)
+
+	api_client.status_changed.connect(_on_status_changed)
+	api_client.authenticated.connect(_on_authenticated)
+	api_client.connection_failed.connect(_on_connection_failed)
+	api_client.connection_lost.connect(func(): game.show_message("Connexion perdue, reprise en cours…"))
+	api_client.connection_resumed.connect(_on_connection_resumed)
+	api_client.message_received.connect(_on_message)
+
+	for label in DIFFICULTY_LABELS:
+		difficulty_input.add_item(label)
+	_load_prefs()
+
+
+func _on_bouton_connexion_pressed() -> void:
+	var player := pseudo_input.text.strip_edges()
+	var address := address_input.text.strip_edges()
+	var port := port_input.text.strip_edges()
+
+	if player == "" or address == "" or not port.is_valid_int() or int(port) < 1 or int(port) > 65535:
+		statut.text = "Pseudo, adresse ou port invalide"
+		return
+
+	_save_prefs()
+	play_button.disabled = true
+	_starting = true
+	api_client.connect_to_server("ws://%s:%s" % [address, port], player)
+
+
+func _on_bouton_retour_pressed() -> void:
+	api_client.disconnect_from_server()
+	get_tree().change_scene_to_file("res://scenes/Main.tscn")
+
+
+func _on_status_changed(message: String) -> void:
+	statut.text = message
+
+
+func _on_authenticated(_profile: Dictionary) -> void:
+	api_client.send("creer_salon", {
+		"mode": "solo",
+		"difficulte": DIFFICULTIES[difficulty_input.selected],
+	})
+
+
+func _on_connection_resumed() -> void:
+	game.show_message("Connexion rétablie")
+	if _partie_id != "":
+		api_client.send("resync_request", {}, _partie_id)
+
+
+func _on_message(message: Dictionary) -> void:
+	var payload: Dictionary = message.get("payload", {})
+
+	match message.get("type", ""):
+		"salon":
+			_on_salon(payload.get("salon", {}))
+		"debut_partie":
+			_starting = false
+			_partie_id = message["partie_id"]
+			api_client.expect_traffic = true
+			game.start(payload)
+			if api_client.contract_warning != "":
+				game.show_message(api_client.contract_warning)
+			menu.hide()
+			game.show()
+		"snapshot":
+			game.add_snapshot(int(message["tick"]), payload)
+		"action_result":
+			if payload.get("status") == "rejected":
+				game.show_refusal(payload.get("reason", ""))
+		"partie_finished":
+			_on_finished(payload)
+		"refus":
+			var text: String = payload.get("message", payload.get("code", "Refus"))
+			if game.visible:
+				game.show_message(text)
+			else:
+				_back_to_form(text)
+
+
+func _on_salon(salon: Dictionary) -> void:
+	if salon.get("statut") != "attente":
+		return
+	var me_ready := false
+	for participant in salon.get("participants", []):
+		if participant.get("camp") != "B" and participant.get("pret", false):
+			me_ready = true
+
+	if _starting and not me_ready:
+		api_client.send("pret")
+	elif not _starting and _partie_id != "":
+		# La partie s'est terminée pendant une coupure.
+		_partie_id = ""
+		api_client.expect_traffic = false
+		game.finish("Partie terminée")
+	else:
+		game.allow_replay()
+
+
+func _on_finished(payload: Dictionary) -> void:
+	var title := "ÉGALITÉ"
+	if not payload.get("egalite", false):
+		# En solo, le joueur est toujours le camp A.
+		title = "VICTOIRE !" if payload.get("vainqueur") == "A" else "DÉFAITE"
+	_partie_id = ""
+	api_client.expect_traffic = false
+	game.finish(title, false) # « Rejouer » s'active à la réception du salon
+
+
+func _on_deploy_requested(personnage: String, position_terrain: Vector2) -> void:
+	_action_count += 1
+	api_client.send("action", {
+		"action_id": "g-%d-%d" % [Time.get_ticks_usec(), _action_count],
+		"action_type": "poser_personnage",
+		"personnage": personnage,
+		"x": position_terrain.x,
+		"y": position_terrain.y,
+	}, _partie_id)
+
+
+func _on_leave_requested() -> void:
+	api_client.send("quitter_salon")
+	api_client.disconnect_from_server()
+	_back_to_form("En attente de connexion")
+
+
+func _on_connection_failed(message: String) -> void:
+	_back_to_form(message)
+	push_warning(message)
+
+
+func _back_to_form(message: String) -> void:
+	if _starting:
+		api_client.disconnect_from_server()
+	_starting = false
+	_partie_id = ""
+	game.hide()
+	menu.show()
+	play_button.disabled = false
+	statut.text = message
+
+
+func _load_prefs() -> void:
+	var prefs := ConfigFile.new()
+	prefs.load(PREFS_PATH) # absent au premier lancement : valeurs par défaut
+	# Sur téléphone, le serveur est sur un PC : serveur normal, port 8765.
+	var mobile := OS.has_feature("mobile")
+	pseudo_input.text = prefs.get_value("connexion", "pseudo", "Alice")
+	address_input.text = prefs.get_value("connexion", "adresse", "" if mobile else "127.0.0.1")
+	port_input.text = prefs.get_value("connexion", "port", "8765" if mobile else "8766")
+	difficulty_input.select(clampi(prefs.get_value("connexion", "difficulte", 2), 0, DIFFICULTIES.size() - 1))
+
+
+func _save_prefs() -> void:
+	var prefs := ConfigFile.new()
+	prefs.set_value("connexion", "pseudo", pseudo_input.text.strip_edges())
+	prefs.set_value("connexion", "adresse", address_input.text.strip_edges())
+	prefs.set_value("connexion", "port", port_input.text.strip_edges())
+	prefs.set_value("connexion", "difficulte", difficulty_input.selected)
+	prefs.save(PREFS_PATH)

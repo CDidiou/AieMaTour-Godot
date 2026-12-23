@@ -1,0 +1,81 @@
+[gd_scene format=3 uid="uid://sqh42mciy1rd"]
+
+[ext_resource type="Script" uid="uid://1p8h5ubyf0nd" path="res://scripts/main.gd" id="1_elqb8"]
+
+[node name="Main" type="Control" unique_id=717280925]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("1_elqb8")
+
+[node name="Fond" type="ColorRect" parent="." unique_id=1971718628]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0.09019608, 0.14117648, 0.22745098, 1)
+
+[node name="MenuPrincipal" type="VBoxContainer" parent="." unique_id=1768388996]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_constants/separation = 20
+alignment = 1
+
+[node name="Titre" type="Label" parent="MenuPrincipal" unique_id=2019100272]
+layout_mode = 2
+theme_override_font_sizes/font_size = 48
+text = "AieMaTour"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="CentreBoutons" type="CenterContainer" parent="MenuPrincipal" unique_id=73694100]
+layout_mode = 2
+
+[node name="ListeBoutons" type="VBoxContainer" parent="MenuPrincipal/CentreBoutons" unique_id=60740492]
+layout_mode = 2
+theme_override_constants/separation = 20
+
+[node name="BoutonJouer" type="Button" parent="MenuPrincipal/CentreBoutons/ListeBoutons" unique_id=1683982892]
+custom_minimum_size = Vector2(280, 60)
+layout_mode = 2
+theme_override_font_sizes/font_size = 24
+text = "Jouer (solo)"
+
+[node name="BoutonDuel" type="Button" parent="MenuPrincipal/CentreBoutons/ListeBoutons" unique_id=210541944]
+custom_minimum_size = Vector2(280, 60)
+layout_mode = 2
+theme_override_font_sizes/font_size = 24
+disabled = true
+text = "Duel en réseau local"
+
+[node name="BoutonCartes" type="Button" parent="MenuPrincipal/CentreBoutons/ListeBoutons" unique_id=1195497072]
+custom_minimum_size = Vector2(280, 60)
+layout_mode = 2
+theme_override_font_sizes/font_size = 24
+disabled = true
+text = "Cartes"
+
+[node name="BoutonReglages" type="Button" parent="MenuPrincipal/CentreBoutons/ListeBoutons" unique_id=2084538299]
+custom_minimum_size = Vector2(280, 60)
+layout_mode = 2
+theme_override_font_sizes/font_size = 24
+disabled = true
+text = "Réglages"
+
+[node name="BoutonQuitter" type="Button" parent="MenuPrincipal/CentreBoutons/ListeBoutons" unique_id=2007513043]
+custom_minimum_size = Vector2(280, 60)
+layout_mode = 2
+theme_override_font_sizes/font_size = 24
+text = "Quitter"
+
+[connection signal="pressed" from="MenuPrincipal/CentreBoutons/ListeBoutons/BoutonJouer" to="." method="_on_bouton_jouer_pressed"]
+[connection signal="pressed" from="MenuPrincipal/CentreBoutons/ListeBoutons/BoutonQuitter" to="." method="_on_bouton_quitter_pressed"]

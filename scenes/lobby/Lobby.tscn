@@ -1,0 +1,118 @@
+[gd_scene format=3 uid="uid://bf4ntdcxk6s33"]
+
+[ext_resource type="Script" uid="uid://fxjnbj1rqb6v" path="res://scripts/lobby.gd" id="1_v0l1j"]
+[ext_resource type="Script" uid="uid://bw6fogh2b3gld" path="res://scripts/network/api_client.gd" id="2_qv0t4"]
+
+[node name="Lobby" type="Control" unique_id=1488057716]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("1_v0l1j")
+
+[node name="Fond" type="ColorRect" parent="." unique_id=642937886]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0.09019608, 0.14117648, 0.22745098, 1)
+
+[node name="MenuPrincipal" type="VBoxContainer" parent="." unique_id=1574314584]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_constants/separation = 20
+alignment = 1
+
+[node name="Titre" type="Label" parent="MenuPrincipal" unique_id=1965582671]
+layout_mode = 2
+theme_override_font_sizes/font_size = 48
+text = "Solo"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="Statut" type="Label" parent="MenuPrincipal" unique_id=5304025]
+custom_minimum_size = Vector2(300, 0)
+layout_mode = 2
+theme_override_font_sizes/font_size = 22
+text = "En attente de connexion"
+horizontal_alignment = 1
+vertical_alignment = 1
+autowrap_mode = 3
+
+[node name="CentreFormulaire" type="CenterContainer" parent="MenuPrincipal" unique_id=897954160]
+layout_mode = 2
+
+[node name="Formulaire" type="GridContainer" parent="MenuPrincipal/CentreFormulaire" unique_id=772527088]
+layout_mode = 2
+theme_override_constants/h_separation = 12
+theme_override_constants/v_separation = 12
+columns = 2
+
+[node name="LibellePseudo" type="Label" parent="MenuPrincipal/CentreFormulaire/Formulaire" unique_id=269693446]
+layout_mode = 2
+text = "Pseudo"
+
+[node name="Pseudo" type="LineEdit" parent="MenuPrincipal/CentreFormulaire/Formulaire" unique_id=30204977]
+custom_minimum_size = Vector2(220, 44)
+layout_mode = 2
+max_length = 32
+
+[node name="LibelleAdresse" type="Label" parent="MenuPrincipal/CentreFormulaire/Formulaire" unique_id=480651934]
+layout_mode = 2
+text = "Adresse"
+
+[node name="Adresse" type="LineEdit" parent="MenuPrincipal/CentreFormulaire/Formulaire" unique_id=346466468]
+custom_minimum_size = Vector2(220, 44)
+layout_mode = 2
+placeholder_text = "192.168.1.20"
+virtual_keyboard_type = 7
+
+[node name="LibellePort" type="Label" parent="MenuPrincipal/CentreFormulaire/Formulaire" unique_id=810182504]
+layout_mode = 2
+text = "Port"
+
+[node name="Port" type="LineEdit" parent="MenuPrincipal/CentreFormulaire/Formulaire" unique_id=1133021476]
+custom_minimum_size = Vector2(220, 44)
+layout_mode = 2
+virtual_keyboard_type = 2
+
+[node name="LibelleDifficulte" type="Label" parent="MenuPrincipal/CentreFormulaire/Formulaire" unique_id=855531555]
+layout_mode = 2
+text = "Difficulté"
+
+[node name="Difficulte" type="OptionButton" parent="MenuPrincipal/CentreFormulaire/Formulaire" unique_id=1112553759]
+custom_minimum_size = Vector2(220, 44)
+layout_mode = 2
+
+[node name="CentreBoutons" type="CenterContainer" parent="MenuPrincipal" unique_id=828149756]
+layout_mode = 2
+
+[node name="Boutons" type="VBoxContainer" parent="MenuPrincipal/CentreBoutons" unique_id=1330884454]
+layout_mode = 2
+theme_override_constants/separation = 16
+
+[node name="BoutonConnexion" type="Button" parent="MenuPrincipal/CentreBoutons/Boutons" unique_id=791147045]
+custom_minimum_size = Vector2(280, 60)
+layout_mode = 2
+theme_override_font_sizes/font_size = 28
+text = "Jouer"
+
+[node name="BoutonRetour" type="Button" parent="MenuPrincipal/CentreBoutons/Boutons" unique_id=2106857187]
+custom_minimum_size = Vector2(280, 60)
+layout_mode = 2
+theme_override_font_sizes/font_size = 28
+text = "Retour"
+
+[node name="ApiClient" type="Node" parent="." unique_id=1585980396]
+script = ExtResource("2_qv0t4")
+
+[connection signal="pressed" from="MenuPrincipal/CentreBoutons/Boutons/BoutonConnexion" to="." method="_on_bouton_connexion_pressed"]
+[connection signal="pressed" from="MenuPrincipal/CentreBoutons/Boutons/BoutonRetour" to="." method="_on_bouton_retour_pressed"]
