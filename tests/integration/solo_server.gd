@@ -114,24 +114,21 @@ func _on_message(message: Dictionary) -> void:
 			_client.expect_traffic = true
 		"snapshot":
 			if _game_count == 1:
-				if not _action_sent and float(payload.get("energie", 0.0)) >= 3.0:
+				if not _action_sent and float(payload.get("energie", 0.0)) >= 5.0:
 					_action_sent = true
-					print("[solo-integration] Snapshot reçu : envoi d'une pose de Ninja")
+					print("[solo-integration] Snapshot reçu : envoi d'un Golem vers la tour adverse")
 					_client.send("action", {
-						"action_id": "godot-ci-ninja-1",
+						"action_id": "godot-ci-golem-match-1",
 						"action_type": "poser_personnage",
-						"personnage": "Ninja",
+						"personnage": "Golem",
 						"x": 216.0,
 						"y": 400.0,
-				}, _partie_id)
+					}, _partie_id)
 				elif _action_accepted and not _soldier_seen:
 					for soldier in payload.get("soldats", []):
-						if soldier.get("camp") == "A" and soldier.get("nom") == "Ninja":
+						if soldier.get("camp") == "A" and soldier.get("nom") == "Golem":
 							_soldier_seen = true
-						_abandon_sent = true
-						print("[solo-integration] Pose visible dans le snapshot : abandon contrôlé")
-						_client.send("abandonner", {}, _partie_id)
-						return
+							print("[solo-integration] Golem confirmé dans le snapshot ; combat en cours")
 			elif _game_count == 2:
 				var tick := int(message.get("tick", -1))
 				if not _drop_sent:
