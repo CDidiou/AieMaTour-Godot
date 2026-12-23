@@ -407,7 +407,7 @@ Les logs confirment l'import du système de fichiers, l'enregistrement des class
 **Prochain jalon :** lancer un test d'intégration réel du parcours solo Godot ↔ serveur Python V3.0 et consigner les étapes, versions, logs et résultats.
 ---
 
-**Conclusion finale (mise à jour après ajout des tests complémentaires) :** le projet Godot importe et démarre sous Godot 4.8 headless. Un scénario automatisé a validé un véritable échange WebSocket avec le serveur Python V3.0 : authentification, salon solo, début de partie, snapshots, pose acceptée et vérifiée dans l'état reçu, abandon, fin de partie et rejeu. Des contrôles supplémentaires ont maintenant été ajoutés pour la reconnexion/resynchronisation et le traitement client des fins victoire/défaite/égalité ; le run CI qui les contient est encore en attente et aucune réussite ne leur est attribuée à ce stade. G2 reste donc partiellement validée. Les fins de partie issues d'une simulation complète, les erreurs réseau, les essais interactifs et Android restent à valider.
+**Conclusion finale (mise à jour après ajout des tests complémentaires) :** le projet Godot importe et démarre sous Godot 4.8 headless. Un scénario automatisé a validé un véritable échange WebSocket avec le serveur Python V3.0 : authentification, salon solo, début de partie, snapshots, pose acceptée et vérifiée dans l'état reçu, abandon, fin de partie et rejeu. Des contrôles supplémentaires couvrant une coupure WebSocket, la reprise de session, la resynchronisation et le traitement client des fins victoire/défaite/égalité ont également réussi en CI (#6). G2 reste partiellement validée : les fins issues d'une partie complète, les erreurs réseau et Android restent à valider. Les fins de partie issues d'une simulation complète, les erreurs réseau, les essais interactifs et Android restent à valider.
 
 
 ## 9. Intégration réseau solo Godot ↔ Python V3.0 — premier run réussi
@@ -443,7 +443,7 @@ Le workflow `.github/workflows/godot-solo-integration.yml` a exécuté avec succ
 **Prochain jalon :** compléter la robustesse réseau (reconnexion/resync et erreurs de protocole), puis réaliser une partie solo interactive jusqu'à son issue normale.
 
 
-## 10. Extension des tests G2 — reconnexion et fins de partie (CI en attente)
+## 10. Extension des tests G2 — reconnexion et fins de partie (CI réussie)
 
 Deux contrôles supplémentaires ont été ajoutés au dépôt :
 
@@ -451,8 +451,8 @@ Deux contrôles supplémentaires ont été ajoutés au dépôt :
 - `tests/ui/endings_headless.gd` : instancie la vraie scène `Lobby.tscn` et appelle le traitement de fin de partie pour victoire (camp A), défaite (camp B) et égalité. Vérifie le titre affiché, la remise à zéro de `partie_id` et l'arrêt du suivi du trafic réseau.
 - `.github/workflows/godot-solo-integration.yml` : exécute désormais aussi le test UI headless après le scénario réseau.
 
-**Exécution :** le push de ces ajouts a déclenché le run [51393983129 — CI intégration solo, run #6](https://github.com/CDidiou/AieMaTour-Godot/actions/runs/51393983129), sur le commit `4fbfa1fdddb75a4b27eaef9dd3a6f302bd976b63`. Au moment de cette mise à jour documentaire, GitHub indique le run `queued` : les nouveaux contrôles sont donc ajoutés mais pas encore déclarés réussis. Un run précédent (#5, commit `bc09e16dc8e8ceba2e971b8c75dfdc8c1628aad`) est en cours et utilise une version antérieure du test UI ; il ne remplace pas le run #6.
+**Exécution :** le run [51393983129 — CI intégration solo, run #6](https://github.com/CDidiou/AieMaTour-Godot/actions/runs/51393983129), sur le commit `4fbfa1fdddb75a4b27eaef9dd3a6f302bd976b63`, est terminé avec `completed / success`. Le job `solo-network-integration` a réussi en environ 24 secondes. Les logs montrent explicitement : coupure WebSocket volontaire ; émission de `connection_lost` ; reprise de session ; envoi de `resync_request` ; réception d'un snapshot au tick 1 ; sortie `[solo-integration] SUCCÈS`. Le test UI termine également par `[ui-endings] SUCCÈS`.
 
-**Limites restantes :** ces tests ne simulent pas encore une partie complète gagnée/perdue par destruction de tours ; ils vérifient le traitement client des trois payloads de fin. Aucun test manuel avec fenêtre Godot, aucun essai sur appareil Android et aucun export APK n'ont été effectués. Le dépôt ne contient pas `export_presets.cfg`, condition préalable à un export Android reproductible dans la CI.
+**Limites restantes :** le test UI injecte des payloads représentatifs victoire/défaite/égalité dans le véritable gestionnaire de fin du Lobby ; il ne simule pas encore une partie complète gagnée/perdue par destruction de tours. Le test de reconnexion utilise une fermeture de socket volontaire et vérifie la reprise et la resynchronisation ; il ne couvre pas toutes les causes de fermeture ni les délais d'expiration. Aucun test manuel avec fenêtre Godot, aucun essai sur appareil Android et aucun export APK n'ont été effectués. Le dépôt ne contient pas `export_presets.cfg`, condition préalable à un export Android reproductible dans la CI.
 
-**Prochaines actions :** attendre le résultat du run #6 et corriger toute régression ; ajouter un preset Android debug et une validation d'export lorsque les dépendances Android/Godot seront disponibles ; organiser ensuite un essai interactif sur appareil.
+**Prochaines actions :** ajouter des tests de fermeture anormale, expiration de reprise et erreurs de protocole ; automatiser une fin de partie normale par destruction de tours si un scénario déterministe est disponible ; ajouter un preset Android debug et une validation d'export ; organiser ensuite un essai interactif sur appareil.
