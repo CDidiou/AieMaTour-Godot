@@ -3,7 +3,7 @@
 **Date de l'audit :** 23 décembre 2026  
 **Dépôt audité :** https://github.com/CDidiou/AieMaTour-Godot  
 **Branche :** `main`  
-**Commit observé :** `5f19168f387fca9c38397aa76bd7bad8c67cdd01` (`licence`, 2026-12-23 16:08:14 UTC)  
+**Commit observé :** `7d457615a3361566e291fa089601a0a21ce0d8fa` (`ajout project.godot`, 2026-12-23 16:48:25 UTC)  
 **Référence serveur :** dépôt `CDidiou/aiematour`, tag `v3.0`  
 **Nature de l'audit :** revue statique des fichiers versionnés et comparaison avec le contrat Python V3.0. Aucune exécution Godot n'a été possible à partir du dépôt public observé.
 
@@ -17,7 +17,7 @@ Il reste toutefois un **prototype de début V4.0**, et non un portage fonctionne
 
 | Domaine | État constaté dans le code | Validation |
 |---|---|---|
-| Projet Godot importable | Bloqué : `project.godot` absent du dépôt public | Non testable |
+| Projet Godot importable | `project.godot` présent ; scène principale déclarée ; chemin d’icône à vérifier/corriger | Non testé dans Godot 4.8 |
 | Menu principal | Partiel : entrée solo active, duel/cartes/réglages désactivés | Non exécuté |
 | Connexion WebSocket | Implémentée | Non testée en exécution |
 | Handshake VP1.0 / authentification | Implémentés, mais incohérence sur `version_contrat` | Non validés |
@@ -50,18 +50,42 @@ Limite : les fichiers ont été lus depuis GitHub, mais ni l'éditeur Godot 4.8 
 
 ## 3. Constatations détaillées
 
-### 3.1 Bloquant — le projet Godot public ne contient pas `project.godot`
+### 3.1 Configuration du projet Godot — premier jalon désormais présent
 
-La racine publique contient `.gitattributes`, `.gitignore`, `README.md`, `assets/`, `contracts/`, `scenes/` et `scripts/`, mais pas `project.godot`.
+Le dépôt contient maintenant un fichier `project.godot` (commit observé : `7d457615a3361566e291fa089601a0a21ce0d8fa`). Le blocage documentaire précédent — absence du fichier de projet — est donc levé.
 
-Conséquence : un clone du dépôt public n'est pas, en l'état observé, un projet Godot autonome que l'on peut importer normalement dans le Project Manager. Il manque aussi les réglages de projet et la déclaration de la scène principale. Le README décrit en outre un dossier `autoload/` qui n'existe pas dans l'arborescence versionnée.
+La configuration lue contient notamment :
+- `config_version=5` ;
+- nom du projet : `AieMaTour-Godot` ;
+- scène principale : `uid://sqh42mciy1rd` ;
+- caractéristiques déclarées : Godot `4.8` et `Mobile` ;
+- viewport de base : 480 × 800 ;
+- étirement `canvas_items` avec aspect `expand` ;
+- méthode de rendu `mobile`.
 
-**Action prioritaire :**
-1. Ajouter `project.godot`.
-2. Déclarer `res://scenes/Main.tscn` comme scène principale.
-3. Définir la version/configuration de rendu et les paramètres de fenêtre.
-4. Vérifier l'ouverture du dépôt cloné dans Godot 4.8 et le lancement sans erreur.
-5. Ne déclarer un autoload que si un service global est réellement nécessaire.
+La scène `scenes/Main.tscn` porte bien l'UID `uid://sqh42mciy1rd`. Son script est référencé sous `res://scripts/main.gd`, et ce chemin existe dans le dépôt. Le parcours du bouton « Jouer (solo) » pointe vers `res://scenes/lobby/Lobby.tscn`, qui existe également. Les chemins principaux déclarés dans le projet et les scènes sont donc cohérents à la lecture des fichiers.
+
+**Point à corriger :** `project.godot` référence `res://icon.svg` comme icône de projet, mais aucun fichier `icon.svg` n'apparaît dans l'arborescence versionnée observée. Ajouter cette ressource ou retirer/corriger la référence. Ce point ne permet pas, à lui seul, de conclure que le lancement du jeu est bloqué ; il peut en revanche produire une ressource manquante dans l'éditeur.
+
+La configuration mentionne également le moteur physique Jolt et le pilote Windows D3D12. Ces paramètres n'ont pas été validés sur les plateformes cibles. Le projet est un jeu 2D ; il faudra vérifier que ces choix sont nécessaires et compatibles avec les environnements de développement et d'export retenus.
+
+**Ce que cette modification permet de conclure :**
+- le dépôt possède désormais le fichier de configuration requis par Godot ;
+- une scène principale est déclarée et son UID correspond à `Main.tscn` ;
+- les chemins statiques du menu vers le script et la scène Lobby existent.
+
+**Ce qu'elle ne permet pas encore de conclure :**
+- que Godot 4.8 importe le projet sans erreur ;
+- que tous les scripts GDScript compilent et que les scènes s'instancient ;
+- que les ressources sont importées correctement sur un clone vierge ;
+- que le menu et le parcours solo fonctionnent à l'exécution.
+
+**Actions :**
+1. Ajouter `icon.svg` ou corriger `config/icon`.
+2. Cloner le dépôt dans un répertoire vierge et l'ouvrir avec Godot 4.8.
+3. Lancer la scène principale, vérifier l'absence d'erreurs dans l'éditeur et dans la console, puis tester le bouton « Jouer (solo) ».
+4. Capturer la version exacte de Godot, la plateforme, les messages d'import et le résultat du lancement.
+5. Ajouter ensuite une vérification headless en intégration continue.
 
 ### 3.2 Menu et navigation
 
@@ -250,7 +274,7 @@ Ces absences ne bloquent pas le prototype de connexion et de rendu de base, mais
 Le code adapte la disposition portrait/paysage dans `game_view.gd` et propose des valeurs de connexion par défaut différentes sur mobile. Le terrain utilise un `Control` redimensionnable.
 
 En revanche :
-- aucune configuration de projet n'est versionnée ;
+- la configuration `project.godot` est désormais versionnée, mais aucun preset d'export Android n'est présent ;
 - aucun preset d'export Android n'est présent ;
 - aucune gestion tactile explicite (`InputEventScreenTouch`) n'apparaît dans `board.gd` ;
 - aucun test Android n'est fourni ;
@@ -262,7 +286,7 @@ En revanche :
 
 Le dépôt ne contient pas de répertoire `tests/`, aucun test GDScript et aucun workflow GitHub Actions dans l'arborescence observée.
 
-**Action :** créer un minimum de tests de contrat/décodage et un lancement headless Godot en CI dès que `project.godot` est ajouté. Les essais réseau réels resteront des tests d'intégration distincts, à lancer contre les serveurs Python.
+**Action :** créer un minimum de tests de contrat/décodage et un lancement headless Godot en CI maintenant que `project.godot` est présent. Les essais réseau réels resteront des tests d'intégration distincts, à lancer contre les serveurs Python.
 
 ## 4. Écarts documentaires
 
@@ -282,9 +306,10 @@ Le dépôt Python au tag `v3.0` contient bien le tag de version, mais le `docs/d
 
 ### P0 — rendre le dépôt exploitable
 
-1. Ajouter `project.godot` et déclarer `Main.tscn`.
-2. Ouvrir un clone propre dans Godot 4.8.
-3. Corriger la documentation du README sur l'état de prototype et l'arborescence.
+1. Corriger la référence à `res://icon.svg` (ajouter le fichier ou retirer la référence).
+2. Ouvrir un clone propre dans Godot 4.8, importer les ressources et lancer `Main.tscn`.
+3. Ajouter une vérification headless Godot en CI.
+4. Corriger la documentation du README sur l'état de prototype et l'arborescence.
 
 ### P1 — fiabiliser le contrat et le réseau
 
@@ -354,4 +379,4 @@ Le dépôt Python au tag `v3.0` contient bien le tag de version, mais le `docs/d
 
 ---
 
-**Conclusion finale :** le prototype est déjà bien engagé sur le chemin technique solo : connexion, authentification, création de salon, démarrage, réception d'état, rendu et envoi d'une action sont représentés dans le code. Mais l'absence de `project.godot` dans le dépôt public et les écarts du handshake empêchent de considérer G2 comme validée. Le meilleur prochain jalon est un clone propre importable dans Godot 4.8, puis une partie solo complète contre le serveur Python tagué `v3.0`, avec logs et critères de sortie vérifiés.
+**Conclusion finale (mise à jour après ajout de `project.godot`) :** le dépôt franchit un jalon important : il contient maintenant sa configuration Godot, déclare `Main.tscn` comme scène principale et les chemins statiques du menu vers Lobby sont présents. L'ancien constat « projet bloqué par l'absence de `project.godot` » est donc obsolète. Il reste à corriger la référence à `res://icon.svg`, puis surtout à effectuer un import et un lancement réels avec Godot 4.8. Les écarts de protocole et les défauts du parcours solo décrits plus haut restent à traiter. G2 ne peut pas encore être considérée comme validée : le prochain jalon est un lancement reproductible depuis un clone vierge, puis une partie solo complète contre le serveur Python tagué `v3.0`, avec logs et critères de sortie vérifiés.
