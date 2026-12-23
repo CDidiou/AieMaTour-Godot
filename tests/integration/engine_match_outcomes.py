@@ -14,8 +14,8 @@ from aiematour.server.engine.rules import Partie, Regles
 def run_match(*, winner: Camp | None) -> str:
     # Une seule tour par camp et des PV bas pour rendre le test rapide.
     # Les unités infligent leurs dégâts via la vraie routine _agir().
-    camp_a = ParametresCamp(pv_tour=1 if winner is Camp.B else 1000, degats_tour=0)
-    camp_b = ParametresCamp(pv_tour=1 if winner is Camp.A else 1000, degats_tour=0)
+    camp_a = ParametresCamp(pv_tour=1, degats_tour=0)
+    camp_b = ParametresCamp(pv_tour=1, degats_tour=0)
     rules = Regles(
         camp_a=camp_a,
         camp_b=camp_b,
