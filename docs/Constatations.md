@@ -28,12 +28,12 @@ Il reste toutefois un **prototype de début V4.0**, et non un portage fonctionne
 | Interpolation | Interpolation des positions des soldats présente | Non testée |
 | Action de pose | Pose de Ninja acceptée et visible dans snapshot | Validé sur scénario CI solo |
 | Réactions | Non traitées par le client de jeu | À faire |
-| Reconnexion | Test d'intégration ajouté : coupure WebSocket volontaire, reprise du jeton et resync | En attente du run CI #6 |
+| Reconnexion | Coupure WebSocket volontaire, reprise du jeton et resync testées | Validé sur CI solo #6 ; snapshot post-reprise reçu |
 | Android | Adaptations mobiles dans le projet ; aucun `export_presets.cfg` dans le dépôt | Non testé ; pas de preset d'export ni d'essai appareil |
 | Tests automatisés Godot | Intégration réseau, reconnexion/resync et états UI de fin de partie | Premier parcours réseau validé ; extension en cours CI #6 |
 | CI Godot | Workflow headless actif ; import et lancement de la scène principale réussis | Validé sur un run GitHub Actions |
 
-**Conclusion :** le parcours réseau solo de base est validé. Des tests supplémentaires couvrant la coupure/reprise réseau et le traitement des trois issues de partie sont ajoutés ; leur exécution CI est encore en attente. G2 reste partiellement validée tant que ces tests, les essais interactifs et le parcours de jeu jusqu'à une issue normale ne sont pas confirmés.
+**Conclusion :** le parcours réseau solo de base, la reprise après coupure et le traitement client des trois issues de partie sont validés en CI. G2 reste partiellement validée tant que les fins de partie issues d'une simulation réelle, les erreurs réseau, les essais interactifs et Android ne sont pas confirmés.
 
 ## 2. Périmètre et méthode
 
