@@ -5,7 +5,7 @@
 **Dépôt audité :** https://github.com/CDidiou/AieMaTour-Godot  
 **Branche :** `main`  
 **Référence serveur :** dépôt `CDidiou/aiematour`, tag `v3.0`  
-**Nature de l'audit :** revue statique complétée par une première validation automatisée réussie sous Godot 4.8 headless. Aucun test réseau de bout en bout ni test Android n'a encore été réalisé.
+**Nature de l'audit :** revue statique, validation Godot 4.8 headless et test d'intégration réseau solo automatisé réussi contre le serveur Python V3.0. Aucun test Android n'a encore été réalisé.
 
 ## 1. Synthèse exécutive
 
@@ -19,21 +19,21 @@ Il reste toutefois un **prototype de début V4.0**, et non un portage fonctionne
 |---|---|---|
 | Projet Godot importable | `project.godot` présent ; import headless réussi sous Godot 4.8 ; référence d’icône à contrôler séparément | Validé par CI (import) |
 | Menu principal | Partiel : entrée solo active, duel/cartes/réglages désactivés | Non exécuté |
-| Connexion WebSocket | Implémentée | Non testée en exécution |
-| Handshake VP1.0 / authentification | Implémentés, mais incohérence sur `version_contrat` | Non validés |
-| Parcours salon solo | Partiellement implémenté | Non testé |
+| Connexion WebSocket | Implémentée | Testée en CI contre Python V3.0 (solo) |
+| Handshake VP1.0 / authentification | Implémentés ; authentification validée contre Python V3.0 | Validé sur scénario CI solo |
+| Parcours salon solo | Création, prêt, partie, action, fin et rejeu exercés | Validé sur scénario CI solo |
 | Connexion à un serveur duel | Transport générique possible, parcours duel absent | Non implémenté côté interface |
-| Début de partie / snapshots | Traitement présent | Non testé |
+| Début de partie / snapshots | Début et snapshots reçus, soldat posé vérifié dans snapshot | Validé sur scénario CI solo |
 | Terrain / tours / soldats / projectiles | Rendu présent | Non testé |
 | Interpolation | Interpolation des positions des soldats présente | Non testée |
-| Action de pose | Envoi et affichage des refus présents | Non testé |
+| Action de pose | Pose de Ninja acceptée et visible dans snapshot | Validé sur scénario CI solo |
 | Réactions | Non traitées par le client de jeu | À faire |
 | Reconnexion | Logique présente dans `api_client.gd` | Non testée ; défaut de code de fermeture |
 | Android | Quelques adaptations de disposition et valeurs par défaut mobiles | Non testé ; export absent |
-| Tests automatisés Godot | Aucun fichier de test dans le dépôt | Absent |
+| Tests automatisés Godot | Script d'intégration solo ajouté sous `tests/integration/` | Un scénario réseau solo passe en CI |
 | CI Godot | Workflow headless actif ; import et lancement de la scène principale réussis | Validé sur un run GitHub Actions |
 
-**Conclusion :** le prototype a franchi le jalon d'import et de lancement headless de G2. La priorité est maintenant de corriger les écarts de contrat et de démontrer le parcours solo de bout en bout contre le serveur Python V3.0 avant d'élargir au duel.
+**Conclusion :** le prototype a franchi le jalon d'import/lancement headless et un premier parcours solo automatisé complet contre le serveur Python V3.0. Cela valide une première tranche réseau de G2 ; les écarts de contrat, les cas de reprise/erreurs et les essais interactifs restent à traiter avant de considérer G2 entièrement terminée.
 
 ## 2. Périmètre et méthode
 
@@ -46,7 +46,7 @@ Le dépôt `AieMaTour-Godot` observé sur `main` contient 83 entrées versionné
 
 Le tag Python `v3.0` existe. Il pointe sur le commit `320b024ee5283d2f67840cd8ec970963b97608bf` et porte le message « Client pur : solo et duel rejoignent un serveur indépendant. Menu en écrans Pygame-ce. ». Cet audit traite donc V3.0 comme le socle serveur/client de référence pour V4.0.
 
-Limite : les fichiers ont été lus depuis GitHub, mais ni l'éditeur Godot 4.8 ni les serveurs Python n'ont été lancés dans cet audit. Les mentions « présent » signifient « visible dans le code », pas « comportement exécuté avec succès ».
+Méthode : les fichiers ont été lus depuis GitHub ; le projet a ensuite été importé avec Godot 4.8 headless et un scénario réseau automatisé a été exécuté contre le serveur Python au tag `v3.0`. Les constats de code non couverts par ce scénario restent des observations statiques, et non des comportements tous validés.
 
 ## 3. Constatations détaillées
 
@@ -284,9 +284,11 @@ En revanche :
 
 ### 3.11 Tests et intégration continue
 
-Le dépôt ne contient pas encore de répertoire `tests/` ni de tests GDScript. En revanche, un workflow GitHub Actions est maintenant présent dans `.github/workflows/godot-headless.yml` et a réussi son premier run : installation de Godot 4.8, import headless du projet et lancement headless de la scène principale.
+Le dépôt contient maintenant `tests/integration/solo_server.gd`, exécuté par `.github/workflows/godot-solo-integration.yml`. Le premier run a réussi : il démarre le serveur Python V3.0, connecte le client Godot, authentifie le joueur, crée un salon, démarre une partie, reçoit les snapshots, fait accepter une pose de Ninja, vérifie sa présence dans un snapshot, abandonne la partie, reçoit `partie_finished`, revient au salon et démarre une seconde partie avec un nouvel identifiant.
 
-**Action :** ajouter des tests GDScript et des tests de contrat/décodage. Les essais réseau réels resteront des tests d'intégration distincts, à lancer contre les serveurs Python.
+Ce test valide un parcours réseau solo automatisé, mais il n'exerce pas l'interface graphique réelle, une partie menée jusqu'à une victoire/défaite normale, la reconnexion après coupure réseau, le duel, ni Android.
+
+**Action :** ajouter des tests GDScript unitaires et des tests ciblés de contrat/décodage, puis étendre l'intégration aux erreurs et à la reprise réseau.
 
 ## 4. Écarts documentaires
 
@@ -319,13 +321,14 @@ Le dépôt Python au tag `v3.0` contient bien le tag de version, mais le `docs/d
 7. Valider les enveloppes JSON côté client et gérer les erreurs sans plantage.
 8. Corriger l'exemple solo qui annonce `capacite_max: 1`.
 
-### P2 — démontrer G2 en solo
+### P2 — compléter la validation G2 en solo
 
-9. Lancer le serveur solo Python V3.0 et connecter le client Godot.
-10. Valider création de salon, `pret`, `debut_partie`, snapshots, action, résultat et fin de partie.
-11. Corriger le résultat en cas d'égalité.
-12. Tester reconnexion, resynchronisation et rejeu.
-13. Consigner les essais avec versions, commandes, logs et résultats.
+9. **Acquis en CI :** démarrer le serveur Python V3.0 et connecter le client Godot.
+10. **Acquis en CI :** authentification, création de salon, `pret`, `debut_partie`, snapshots, pose acceptée et vérification de l'unité dans l'état serveur.
+11. **Acquis en CI :** abandon, `partie_finished`, retour au salon et rejeu avec un nouvel identifiant de partie.
+12. Corriger le résultat en cas d'égalité.
+13. Tester reconnexion, resynchronisation, erreurs de protocole et fins de partie normales.
+14. Ajouter des assertions sur les champs et états reçus, et conserver les logs comme artefact en cas d'échec.
 
 ### P3 — étendre le prototype vers G3
 
@@ -404,4 +407,37 @@ Les logs confirment l'import du système de fichiers, l'enregistrement des class
 **Prochain jalon :** lancer un test d'intégration réel du parcours solo Godot ↔ serveur Python V3.0 et consigner les étapes, versions, logs et résultats.
 ---
 
-**Conclusion finale (mise à jour après le premier run CI réussi) :** le dépôt contient sa configuration Godot, déclare `Main.tscn` comme scène principale et passe désormais avec succès l'import et le lancement headless sous Godot 4.8. Le premier verrou technique G2 — projet clonable/importable et scène principale démarrable en CI — est levé. La référence à `res://icon.svg` reste à vérifier, sans être considérée comme bloquante au vu du run réussi. Les écarts de protocole et les défauts du parcours solo décrits plus haut restent à traiter. G2 n'est pas encore validée de bout en bout : le prochain jalon est une partie solo complète contre le serveur Python tagué `v3.0`, avec authentification, salon, snapshots, action, fin de partie et rejeu testés et consignés.
+**Conclusion finale (mise à jour après le premier test d'intégration réseau réussi) :** le projet Godot importe et démarre sous Godot 4.8 headless. Surtout, un scénario automatisé a validé un véritable échange WebSocket avec le serveur Python V3.0 : authentification, salon solo, début de partie, snapshots, pose de Ninja acceptée et vérifiée dans l'état reçu, abandon, fin de partie et rejeu avec un nouvel identifiant. C'est un résultat concluant pour cette tranche du parcours solo et une avancée majeure de G2. La phase G2 ne doit toutefois pas être déclarée entièrement close : l'interface graphique, les fins de partie normales, l'égalité, la reconnexion/resynchronisation, les erreurs réseau, et les essais Android restent à valider.
+
+
+## 9. Intégration réseau solo Godot ↔ Python V3.0 — premier run réussi
+
+Le workflow `.github/workflows/godot-solo-integration.yml` a exécuté avec succès le scénario `tests/integration/solo_server.gd`.
+
+- **Run GitHub Actions :** [51391166276](https://github.com/CDidiou/AieMaTour-Godot/actions/runs/51391166276)
+- **Job :** `solo-network-integration`
+- **Commit Godot testé :** `aa6f805c6e10e9cd3b5468aadcf83e4133d28f26`
+- **Serveur Python :** dépôt `CDidiou/aiematour`, tag `v3.0`, commit résolu `320b024ee5283d2f67840cd8ec970963b97608bf`
+- **Environnement :** Godot `4.8.stable.official.6b1d9928d`, Python `3.13.18`, runner Ubuntu 26.04
+- **Résultat :** `completed / success`, job réussi en environ 27 secondes.
+
+### Séquence effectivement observée dans les logs
+
+1. Le client Godot se connecte à `ws://127.0.0.1:8766`.
+2. Authentification réussie sous le pseudo `Godot-CI`.
+3. Salon solo créé et commande `pret` envoyée.
+4. Réception de `debut_partie` avec camp A et un `partie_id`.
+5. Réception d'un snapshot, puis envoi d'une action de pose de Ninja.
+6. Réception de `action_result accepted`.
+7. Vérification que le Ninja apparaît dans un snapshot côté client.
+8. Envoi d'un abandon contrôlé et réception de `partie_finished` avec raison `abandon`.
+9. Retour au salon, nouvelle commande `pret`, puis second `debut_partie` avec un `partie_id` différent.
+10. Réception d'un snapshot après rejeu ; le script termine avec `[solo-integration] SUCCÈS` et code de sortie 0.
+
+### Portée exacte et limites
+
+**Ce qui est démontré :** le client Godot et le serveur Python V3.0 communiquent réellement via WebSocket sur le parcours solo testé. L'authentification, la création/préparation du salon, le démarrage, la réception d'état, une action acceptée et reflétée dans un snapshot, la fin par abandon et le rejeu sont exercés avec succès.
+
+**Ce qui reste à tester :** le parcours dans l'interface graphique et sur appareil, une partie jouée jusqu'à une victoire/défaite normale, le traitement de l'égalité, la reconnexion après coupure, la resynchronisation, les messages invalides et codes de fermeture, le duel, ainsi que l'export et l'exécution Android. Le scénario automatisé ne remplace donc pas une validation complète de G2 ni des tests utilisateurs.
+
+**Prochain jalon :** compléter la robustesse réseau (reconnexion/resync et erreurs de protocole), puis réaliser une partie solo interactive jusqu'à son issue normale.
