@@ -13,12 +13,26 @@ const CLIENT_VERSION := "godot-0.1"
 const CONTRACT_PATH := "res://contracts/constantes.json"
 const RESUME_WINDOW := 60.0 # secondes, comme le serveur
 const RETRY_DELAY := 2.0
-const SILENCE_MAX := 5.0 # en partie, le serveur parle 20 fois par seconde
+# Fermetures sans reprise : message ou version refusés, jeton refusé, session reprise ailleurs.
+const FINAL_CLOSE_CODES := [1002, 1008, 4001]
+# Champs du payload que le client lit sans repli, et leur type.
+const REQUIRED := {
+	"welcome": {"version_acceptee": TYPE_BOOL},
+	"connecte": {"profil": TYPE_DICTIONARY, "jeton_reprise": TYPE_STRING},
+	"salons": {"salons": TYPE_ARRAY},
+	"salon": {"salon": TYPE_DICTIONARY},
+	"debut_partie": {"camp": TYPE_STRING, "catalogue": TYPE_ARRAY, "portee_tour": TYPE_FLOAT},
+	"snapshot": {"soldats": TYPE_ARRAY, "tours": TYPE_ARRAY, "tirs": TYPE_ARRAY,
+			"energie": TYPE_FLOAT, "energie_max": TYPE_FLOAT},
+	"action_result": {"status": TYPE_STRING},
+}
+const PING_DELAY := 2.0
+const SILENCE_MAX := 7.0 # sans même un « pong », la liaison est morte
 
 var socket := WebSocketPeer.new()
 var pseudo := "Alice"
 var contract_warning := ""
-var expect_traffic := false # vrai pendant une partie : active la détection du silence
+var expect_traffic := false # vrai pendant une partie : ping et détection du silence
 
 var _url := ""
 var _active := false
@@ -30,6 +44,8 @@ var _resuming := false
 var _resume_left := 0.0
 var _retry_left := 0.0
 var _silence := 0.0
+var _ping_left := 0.0
+var _last_seq := 0
 
 
 func connect_to_server(url: String, player_name: String) -> void:
@@ -76,6 +92,7 @@ func _open_socket() -> bool:
 	_authenticated = false
 	_closing = false
 	_silence = 0.0
+	_last_seq = 0 # le serveur recommence à 1 sur chaque connexion
 	_active = socket.connect_to_url(_url) == OK
 	return _active
 
@@ -109,6 +126,12 @@ func _process(delta: float) -> void:
 		elif expect_traffic:
 			_silence += delta
 
+		if expect_traffic:
+			_ping_left -= delta
+			if _ping_left <= 0.0:
+				_ping_left = PING_DELAY
+				send("ping", {"horodatage_client": Time.get_ticks_msec() / 1000.0})
+
 		while _active and socket.get_available_packet_count() > 0:
 			_handle_message(socket.get_packet().get_string_from_utf8())
 
@@ -119,9 +142,8 @@ func _process(delta: float) -> void:
 		_active = false
 		if _closing:
 			return
-		# 1008 : jeton refusé ; 4001 : session reprise par une autre connexion.
 		var code := socket.get_close_code()
-		if code == 1008 or code == 4001:
+		if code in FINAL_CLOSE_CODES:
 			_fail("Session fermée par le serveur (%d)" % code)
 		elif _token != "":
 			_lost()
@@ -152,13 +174,19 @@ func _fail(message: String) -> void:
 
 func _handle_message(raw_message: String) -> void:
 	var message = JSON.parse_string(raw_message)
-
-	if not message is Dictionary:
-		_fail("Message JSON invalide")
+	var problem := _envelope_problem(message)
+	if problem != "":
+		_fail("Message du serveur invalide : " + problem)
 		return
 
-	var type: String = message.get("type", "")
-	var payload: Dictionary = message.get("payload", {})
+	var seq := int(message["seq"])
+	if seq <= _last_seq:
+		push_warning("Message ignoré, seq %d déjà dépassé" % seq)
+		return
+	_last_seq = seq
+
+	var type: String = message["type"]
+	var payload: Dictionary = message["payload"]
 
 	if type == "welcome":
 		_handle_welcome(payload)
@@ -168,6 +196,32 @@ func _handle_message(raw_message: String) -> void:
 		_fail("Réponse serveur : " + str(payload.get("message", payload.get("code", "?"))))
 	else:
 		message_received.emit(message)
+
+
+# Chaîne vide si le message est exploitable, sinon ce qui ne va pas.
+func _envelope_problem(message: Variant) -> String:
+	if not message is Dictionary:
+		return "JSON illisible"
+	var version = message.get("version_protocole")
+	if not version is String or version != PROTOCOL_VERSION:
+		return "version_protocole"
+	var type = message.get("type")
+	if not type is String or type == "":
+		return "type"
+	if not message.get("payload") is Dictionary:
+		return "payload"
+	if typeof(message.get("seq")) != TYPE_FLOAT:
+		return "seq"
+	if type in ["debut_partie", "snapshot", "partie_finished"] \
+			and not message.get("partie_id") is String:
+		return "partie_id"
+	if type == "snapshot" and typeof(message.get("tick")) != TYPE_FLOAT:
+		return "tick"
+	var fields: Dictionary = REQUIRED.get(type, {})
+	for field in fields:
+		if typeof(message["payload"].get(field)) != fields[field]:
+			return "%s.%s" % [type, field]
+	return ""
 
 
 func _handle_welcome(payload: Dictionary) -> void:

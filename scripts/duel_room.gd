@@ -1,0 +1,141 @@
+extends Control
+# Salons du duel : liste, puis attente de l'adversaire. Le parent parle au serveur.
+
+signal create_requested()
+signal join_requested(salon_id: String)
+signal ready_requested()
+signal leave_salon_requested()
+signal back_requested()
+
+var salon_id := "" # vide tant qu'on est sur la liste
+
+var _title: Label
+var _message: Label
+var _content: VBoxContainer
+var _main: Button
+var _back: Button
+
+
+func _ready() -> void:
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+
+	var background := ColorRect.new()
+	background.color = Color(0.09, 0.141, 0.227)
+	background.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add_child(background)
+
+	var column := VBoxContainer.new()
+	column.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 16)
+	column.add_theme_constant_override("separation", 16)
+	add_child(column)
+
+	_title = _label(36)
+	column.add_child(_title)
+	_message = _label(20)
+	column.add_child(_message)
+
+	var scroll := ScrollContainer.new()
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	column.add_child(scroll)
+	_content = VBoxContainer.new()
+	_content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_content.add_theme_constant_override("separation", 12)
+	scroll.add_child(_content)
+
+	_main = _button("")
+	_main.pressed.connect(_on_main_pressed)
+	column.add_child(_main)
+	_back = _button("")
+	_back.pressed.connect(go_back)
+	column.add_child(_back)
+
+
+func show_list(salons: Array) -> void:
+	salon_id = ""
+	_title.text = "Salons"
+	_main.text = "Créer un salon"
+	_main.disabled = false
+	_back.text = "Retour"
+	_clear()
+
+	for salon in salons:
+		if salon.get("mode") != "duel" or salon["participants"].is_empty():
+			continue
+		var join := _button("Rejoindre %s (%s)" % [salon["participants"][0]["pseudo"], salon["salon_id"]])
+		join.pressed.connect(func(): join_requested.emit(salon["salon_id"]))
+		_content.add_child(join)
+
+	if _content.get_child_count() == 0:
+		var empty := _label(20)
+		empty.text = "Aucun salon ouvert.\nCréez-en un, ou attendez celui de l'autre joueur."
+		_content.add_child(empty)
+
+
+func show_salon(salon: Dictionary, my_id: String) -> void:
+	if salon_id != salon["salon_id"]:
+		_message.text = ""
+	salon_id = salon["salon_id"]
+	_title.text = "Salon " + salon_id
+	_back.text = "Quitter le salon"
+	_main.text = "Prêt"
+	_clear()
+
+	var me_ready := false
+	for participant in salon["participants"]:
+		var mine: bool = participant["joueur_id"] == my_id
+		if mine:
+			me_ready = participant["pret"]
+		var line := _label(24)
+		line.text = "%s%s : %s" % [participant["pseudo"], " (vous)" if mine else "",
+				"prêt" if participant["pret"] else "pas prêt"]
+		_content.add_child(line)
+
+	var alone: bool = salon["participants"].size() < 2
+	if alone:
+		var waiting := _label(20)
+		waiting.text = "En attente d'un second joueur…"
+		_content.add_child(waiting)
+	_main.disabled = me_ready
+
+
+func show_message(text: String) -> void:
+	_message.text = text
+
+
+func go_back() -> void:
+	_message.text = ""
+	if salon_id == "":
+		back_requested.emit()
+	else:
+		leave_salon_requested.emit()
+
+
+func _on_main_pressed() -> void:
+	_main.disabled = true
+	_message.text = ""
+	if salon_id == "":
+		create_requested.emit()
+	else:
+		ready_requested.emit()
+
+
+func _clear() -> void:
+	for child in _content.get_children():
+		_content.remove_child(child)
+		child.queue_free()
+
+
+func _label(font_size: int) -> Label:
+	var label := Label.new()
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	label.add_theme_font_size_override("font_size", font_size)
+	return label
+
+
+func _button(text: String) -> Button:
+	var button := Button.new()
+	button.text = text
+	button.custom_minimum_size = Vector2(0, 60)
+	button.add_theme_font_size_override("font_size", 24)
+	return button

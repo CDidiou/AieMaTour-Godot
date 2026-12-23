@@ -37,6 +37,8 @@ var _terrain: Texture2D
 
 
 func _ready() -> void:
+	# Un toucher arrive dans _gui_input sous forme de clic : un seul chemin pour les deux.
+	Input.emulate_mouse_from_touch = true
 	_characters = Assets.characters()
 	_tower = Assets.tower()
 	_terrain = Assets.terrain()
@@ -117,7 +119,10 @@ func _draw() -> void:
 	var factor := _scale_factor()
 	draw_set_transform(_origin(), 0.0, Vector2(factor, factor))
 	if _terrain != null:
+		if camp == "B":
+			draw_set_transform(_origin() + Vector2(_width, _height) * factor, PI, Vector2(factor, factor))
 		draw_texture_rect(_terrain, Rect2(0, 0, _width, _height), false)
+		draw_set_transform(_origin(), 0.0, Vector2(factor, factor))
 	else:
 		draw_rect(Rect2(0, 0, _width, _height), Color8(90, 160, 80))
 		draw_rect(Rect2(0, _river_min, _width, _river_max - _river_min), Color8(70, 150, 210))

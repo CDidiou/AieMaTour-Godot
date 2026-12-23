@@ -28,6 +28,8 @@ var _costs := {}
 var _selected := ""
 var _energy := 0.0
 var _playing := false
+var _since_snapshot := 0.0
+var _waiting := false
 var _end_panel: Control
 var _end_title: Label
 var _replay: Button
@@ -143,6 +145,8 @@ func start(debut_partie: Dictionary) -> void:
 	_selected = ""
 	_energy = 0.0
 	_playing = true
+	_since_snapshot = 0.0
+	_waiting = false
 	_message.text = "Choisissez un personnage, puis touchez votre moitié"
 	_end_panel.hide()
 	_confirm.hide()
@@ -172,6 +176,10 @@ func start(debut_partie: Dictionary) -> void:
 
 func add_snapshot(tick: int, snapshot: Dictionary) -> void:
 	_board.add_snapshot(tick, snapshot)
+	_since_snapshot = 0.0
+	if _waiting:
+		_waiting = false
+		show_message("")
 	_energy = snapshot["energie"]
 	_energy_bar.max_value = snapshot["energie_max"]
 	_energy_bar.value = _energy
@@ -179,6 +187,32 @@ func add_snapshot(tick: int, snapshot: Dictionary) -> void:
 	for character_name in _buttons:
 		var affordable: bool = _energy >= _costs[character_name]
 		_buttons[character_name].modulate = Color.WHITE if affordable else Color(1, 1, 1, 0.45)
+
+
+# Le serveur suspend la partie quand un joueur décroche : plus aucun snapshot.
+func _process(delta: float) -> void:
+	if not (visible and _playing):
+		return
+	_since_snapshot += delta
+	if _since_snapshot > 1.5 and not _waiting:
+		_waiting = true
+		show_message("Partie suspendue, en attente du serveur ou de l'adversaire…")
+
+
+func camp() -> String:
+	return _board.camp
+
+
+func disallow_replay() -> void:
+	_replay.disabled = true
+
+
+# Bouton « retour » d'Android.
+func go_back() -> void:
+	if _playing:
+		_confirm.popup_centered()
+	else:
+		leave_requested.emit()
 
 
 func finish(title: String, can_replay := true) -> void:

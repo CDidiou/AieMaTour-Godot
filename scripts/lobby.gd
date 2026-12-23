@@ -1,10 +1,14 @@
 extends Control
-# Mode solo : formulaire de connexion, puis enchaînement salon -> partie -> rejouer.
+# Solo et duel : formulaire de connexion, salon, partie, revanche.
 
 const GameView := preload("res://scripts/game/game_view.gd")
+const DuelRoom := preload("res://scripts/duel_room.gd")
 const PREFS_PATH := "user://client.cfg"
 const DIFFICULTIES := ["decouverte", "facile", "normal", "difficile", "expert"]
 const DIFFICULTY_LABELS := ["Découverte", "Facile", "Normal", "Difficile", "Expert"]
+const LIST_DELAY := 2.0 # secondes entre deux demandes de la liste des salons
+
+static var mode := "solo" # choisi par le menu principal : "solo" ou "duel"
 
 @onready var api_client = $ApiClient
 @onready var statut: Label = $MenuPrincipal/Statut
@@ -16,9 +20,12 @@ const DIFFICULTY_LABELS := ["Découverte", "Facile", "Normal", "Difficile", "Exp
 @onready var play_button: Button = $MenuPrincipal/CentreBoutons/Boutons/BoutonConnexion
 
 var game: GameView
+var room: DuelRoom
+var _my_id := ""
 var _partie_id := ""
-var _starting := false # salon demandé, partie pas encore commencée
+var _starting := false # solo : salon demandé, partie pas encore commencée
 var _action_count := 0
+var _list_timer := 0.0
 
 
 func _ready() -> void:
@@ -27,21 +34,64 @@ func _ready() -> void:
 	add_child(game)
 	game.deploy_requested.connect(_on_deploy_requested)
 	game.abandon_requested.connect(func(): api_client.send("abandonner", {}, _partie_id))
-	game.replay_requested.connect(func():
-		_starting = true
-		api_client.send("pret"))
+	game.replay_requested.connect(_on_replay_requested)
 	game.leave_requested.connect(_on_leave_requested)
+
+	room = DuelRoom.new()
+	room.hide()
+	add_child(room)
+	room.create_requested.connect(func(): api_client.send("creer_salon", {"mode": "duel"}))
+	room.join_requested.connect(func(id: String): api_client.send("rejoindre_salon", {"salon_id": id}))
+	room.ready_requested.connect(func(): api_client.send("pret"))
+	room.leave_salon_requested.connect(_on_leave_salon_requested)
+	room.back_requested.connect(_on_leave_requested)
 
 	api_client.status_changed.connect(_on_status_changed)
 	api_client.authenticated.connect(_on_authenticated)
 	api_client.connection_failed.connect(_on_connection_failed)
-	api_client.connection_lost.connect(func(): game.show_message("Connexion perdue, reprise en cours…"))
+	api_client.connection_lost.connect(func(): _notify("Connexion perdue, reprise en cours…"))
 	api_client.connection_resumed.connect(_on_connection_resumed)
 	api_client.message_received.connect(_on_message)
 
 	for label in DIFFICULTY_LABELS:
 		difficulty_input.add_item(label)
+	if mode == "duel":
+		$MenuPrincipal/Titre.text = "Duel"
+		difficulty_input.hide()
+		$MenuPrincipal/CentreFormulaire/Formulaire/LibelleDifficulte.hide()
+		play_button.text = "Se connecter"
 	_load_prefs()
+	# Le bouton « retour » d'Android ne doit pas fermer l'application en pleine partie.
+	get_tree().quit_on_go_back = false
+
+
+func _exit_tree() -> void:
+	get_tree().quit_on_go_back = true
+	DisplayServer.screen_set_keep_on(false)
+
+
+func _notification(what: int) -> void:
+	if what != NOTIFICATION_WM_GO_BACK_REQUEST:
+		return
+	if game.visible:
+		game.go_back()
+	elif room.visible:
+		room.go_back()
+	else:
+		_on_bouton_retour_pressed()
+
+
+func _process(delta: float) -> void:
+	if not (room.visible and room.salon_id == ""):
+		return
+	_list_timer -= delta
+	if _list_timer <= 0.0:
+		_request_list()
+
+
+func _request_list() -> void:
+	_list_timer = LIST_DELAY
+	api_client.send("lister_salons")
 
 
 func _on_bouton_connexion_pressed() -> void:
@@ -55,7 +105,7 @@ func _on_bouton_connexion_pressed() -> void:
 
 	_save_prefs()
 	play_button.disabled = true
-	_starting = true
+	_starting = mode == "solo"
 	api_client.connect_to_server("ws://%s:%s" % [address, port], player)
 
 
@@ -68,23 +118,41 @@ func _on_status_changed(message: String) -> void:
 	statut.text = message
 
 
-func _on_authenticated(_profile: Dictionary) -> void:
-	api_client.send("creer_salon", {
-		"mode": "solo",
-		"difficulte": DIFFICULTIES[difficulty_input.selected],
-	})
+func _on_authenticated(profile: Dictionary) -> void:
+	_my_id = profile.get("joueur_id", "")
+	if mode == "solo":
+		api_client.send("creer_salon", {
+			"mode": "solo",
+			"difficulte": DIFFICULTIES[difficulty_input.selected],
+		})
+		return
+	menu.hide()
+	room.show_message(api_client.contract_warning)
+	room.show_list([])
+	room.show()
+	_request_list()
 
 
 func _on_connection_resumed() -> void:
-	game.show_message("Connexion rétablie")
+	_notify("Connexion rétablie")
 	if _partie_id != "":
 		api_client.send("resync_request", {}, _partie_id)
+
+
+func _notify(text: String) -> void:
+	if game.visible:
+		game.show_message(text)
+	else:
+		room.show_message(text)
 
 
 func _on_message(message: Dictionary) -> void:
 	var payload: Dictionary = message.get("payload", {})
 
 	match message.get("type", ""):
+		"salons":
+			if room.visible and room.salon_id == "":
+				room.show_list(payload.get("salons", []))
 		"salon":
 			_on_salon(payload.get("salon", {}))
 		"debut_partie":
@@ -95,7 +163,9 @@ func _on_message(message: Dictionary) -> void:
 			if api_client.contract_warning != "":
 				game.show_message(api_client.contract_warning)
 			menu.hide()
+			room.hide()
 			game.show()
+			DisplayServer.screen_set_keep_on(true)
 		"snapshot":
 			game.add_snapshot(int(message["tick"]), payload)
 		"action_result":
@@ -107,37 +177,66 @@ func _on_message(message: Dictionary) -> void:
 			var text: String = payload.get("message", payload.get("code", "Refus"))
 			if game.visible:
 				game.show_message(text)
+			elif room.visible:
+				room.show_message(text)
+				room.salon_id = ""
+				_request_list()
 			else:
 				_back_to_form(text)
 
 
 func _on_salon(salon: Dictionary) -> void:
-	if salon.get("statut") != "attente":
-		return
-	var me_ready := false
+	var me := {}
+	var opponent := {}
 	for participant in salon.get("participants", []):
-		if participant.get("camp") != "B" and participant.get("pret", false):
-			me_ready = true
+		if participant["joueur_id"] == _my_id:
+			me = participant
+		else:
+			opponent = participant
+	# Réponse à « quitter_salon » : je n'y suis plus.
+	if me.is_empty() or salon.get("statut") != "attente":
+		return
 
-	if _starting and not me_ready:
-		api_client.send("pret")
-	elif not _starting and _partie_id != "":
+	if _starting and mode == "solo":
+		if not me["pret"]:
+			api_client.send("pret")
+		return
+
+	if _partie_id != "":
 		# La partie s'est terminée pendant une coupure.
 		_partie_id = ""
 		api_client.expect_traffic = false
 		game.finish("Partie terminée")
-	else:
+
+	if mode == "solo":
 		game.allow_replay()
+	elif game.visible:
+		if opponent.is_empty():
+			game.disallow_replay()
+			game.show_message("L'adversaire a quitté le salon")
+		else:
+			if not me["pret"]:
+				game.allow_replay()
+			if opponent["pret"]:
+				game.show_message(opponent["pseudo"] + " veut rejouer")
+	else:
+		room.show_salon(salon, _my_id)
 
 
 func _on_finished(payload: Dictionary) -> void:
 	var title := "ÉGALITÉ"
 	if not payload.get("egalite", false):
-		# En solo, le joueur est toujours le camp A.
-		title = "VICTOIRE !" if payload.get("vainqueur") == "A" else "DÉFAITE"
+		title = "VICTOIRE !" if payload.get("vainqueur") == game.camp() else "DÉFAITE"
 	_partie_id = ""
 	api_client.expect_traffic = false
 	game.finish(title, false) # « Rejouer » s'active à la réception du salon
+
+
+func _on_replay_requested() -> void:
+	_starting = mode == "solo"
+	if mode == "duel":
+		game.show_message("En attente de l'adversaire…")
+	api_client.send("pret")
 
 
 func _on_deploy_requested(personnage: String, position_terrain: Vector2) -> void:
@@ -149,6 +248,12 @@ func _on_deploy_requested(personnage: String, position_terrain: Vector2) -> void
 		"x": position_terrain.x,
 		"y": position_terrain.y,
 	}, _partie_id)
+
+
+func _on_leave_salon_requested() -> void:
+	api_client.send("quitter_salon")
+	room.show_list([])
+	_request_list()
 
 
 func _on_leave_requested() -> void:
@@ -168,26 +273,29 @@ func _back_to_form(message: String) -> void:
 	_starting = false
 	_partie_id = ""
 	game.hide()
+	room.hide()
 	menu.show()
 	play_button.disabled = false
 	statut.text = message
+	DisplayServer.screen_set_keep_on(false)
 
 
 func _load_prefs() -> void:
 	var prefs := ConfigFile.new()
 	prefs.load(PREFS_PATH) # absent au premier lancement : valeurs par défaut
-	# Sur téléphone, le serveur est sur un PC : serveur normal, port 8765.
+	# Sur téléphone, le serveur est sur un PC. Solo et duel n'ont pas le même port par défaut.
 	var mobile := OS.has_feature("mobile")
-	pseudo_input.text = prefs.get_value("connexion", "pseudo", "Alice")
-	address_input.text = prefs.get_value("connexion", "adresse", "" if mobile else "127.0.0.1")
-	port_input.text = prefs.get_value("connexion", "port", "8765" if mobile else "8766")
+	pseudo_input.text = prefs.get_value("connexion", "pseudo", "Mobile" if mobile else "PC")
+	address_input.text = prefs.get_value(mode, "adresse", "" if mobile else "127.0.0.1")
+	port_input.text = prefs.get_value(mode, "port", "8765" if mobile or mode == "duel" else "8766")
 	difficulty_input.select(clampi(prefs.get_value("connexion", "difficulte", 2), 0, DIFFICULTIES.size() - 1))
 
 
 func _save_prefs() -> void:
 	var prefs := ConfigFile.new()
+	prefs.load(PREFS_PATH)
 	prefs.set_value("connexion", "pseudo", pseudo_input.text.strip_edges())
-	prefs.set_value("connexion", "adresse", address_input.text.strip_edges())
-	prefs.set_value("connexion", "port", port_input.text.strip_edges())
+	prefs.set_value(mode, "adresse", address_input.text.strip_edges())
+	prefs.set_value(mode, "port", port_input.text.strip_edges())
 	prefs.set_value("connexion", "difficulte", difficulty_input.selected)
 	prefs.save(PREFS_PATH)
