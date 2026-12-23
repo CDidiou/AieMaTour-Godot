@@ -1,7 +1,7 @@
 extends SceneTree
-# Test d'intégration réel : ApiClient Godot -> serveur Python V3.0.
-# Le test traverse connexion, authentification, salon, partie, snapshot,
-# pose acceptée, fin par abandon, retour au salon et rejeu.
+# Test d'intégration réel : combat Godot -> serveur Python V3.0.
+# Le Golem se déplace et détruit la tour adverse ; le serveur doit notifier
+# victoire normale, puis le client teste retour salon, rejeu et reconnexion.
 
 const ApiClientScript = preload("res://scripts/network/api_client.gd")
 const SERVER_URL := "ws://127.0.0.1:8766"
@@ -18,7 +18,6 @@ var _replay_sent := false
 var _action_sent := false
 var _action_accepted := false
 var _soldier_seen := false
-var _abandon_sent := false
 var _first_finished := false
 var _drop_sent := false
 var _connection_lost := false
@@ -150,12 +149,15 @@ func _on_message(message: Dictionary) -> void:
 			else:
 				_fail("Pose refusée par le serveur : " + str(payload.get("reason", "raison inconnue")))
 		"partie_finished":
-			if _game_count != 1 or not _abandon_sent:
-				_fail("Fin de partie inattendue pendant le test")
+			if _game_count != 1 or not _action_accepted or not _soldier_seen:
+				_fail("Fin de partie inattendue ou combat non observé")
+				return
+			if payload.get("raison") != "tours_detruites" or payload.get("vainqueur") != "A" or payload.get("egalite", true):
+				_fail("Issue du combat incorrecte : " + str(payload))
 				return
 			_first_finished = true
 			_client.expect_traffic = false
-			print("[solo-integration] partie_finished reçu : ", payload.get("raison", "?"))
+			print("[solo-integration] VICTOIRE NORMALE reçue : tour B détruite, payload ", payload)
 		"refus":
 			_fail("Refus serveur : " + str(payload.get("code", payload.get("message", "?"))))
 		"error":
