@@ -74,6 +74,11 @@ jobs:
       - name: Run real solo network integration
         run: godot --headless --path . --script res://tests/integration/solo_server.gd
 
+      - name: Simulate real match outcomes in Python engine
+        env:
+          PYTHONPATH: server/src
+        run: python tests/integration/engine_match_outcomes.py
+
       - name: Test end-of-game UI states
         run: godot --headless --path . --script res://tests/ui/endings_headless.gd
 
