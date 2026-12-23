@@ -1,23 +1,23 @@
 # Audit technique — AieMaTour-Godot (chantier V4.0)
 
-**Date de l'audit :** 23 décembre 2026  
+**Date de l'audit initial :** 23 décembre 2026  
+**Dernière mise à jour :** 23 décembre 2026  
 **Dépôt audité :** https://github.com/CDidiou/AieMaTour-Godot  
 **Branche :** `main`  
-**Commit observé :** `7d457615a3361566e291fa089601a0a21ce0d8fa` (`ajout project.godot`, 2026-12-23 16:48:25 UTC)  
 **Référence serveur :** dépôt `CDidiou/aiematour`, tag `v3.0`  
-**Nature de l'audit :** revue statique des fichiers versionnés et comparaison avec le contrat Python V3.0. Aucune exécution Godot n'a été possible à partir du dépôt public observé.
+**Nature de l'audit :** revue statique complétée par une première validation automatisée réussie sous Godot 4.8 headless. Aucun test réseau de bout en bout ni test Android n'a encore été réalisé.
 
 ## 1. Synthèse exécutive
 
 Le dépôt Godot contient davantage qu'une simple preuve de connexion : il comporte déjà un premier parcours solo, un client WebSocket, un mécanisme de reprise, un écran de partie, un rendu du terrain, le décodage de snapshots, une interpolation de soldats et l'envoi d'actions de pose.
 
-Il reste toutefois un **prototype de début V4.0**, et non un portage fonctionnel du client Pygame. Le duel n'est pas implémenté dans l'interface actuelle, les réactions et plusieurs événements ne sont pas traités, et le client ne peut pas encore être validé comme projet Godot clonable et exécutable à partir de son dépôt public.
+Il reste toutefois un **prototype de début V4.0**, et non un portage fonctionnel du client Pygame. Le duel n'est pas implémenté dans l'interface actuelle, les réactions et plusieurs événements ne sont pas traités. Une première exécution automatisée confirme désormais que Godot 4.8 importe le projet et lance la scène principale en mode headless ; cela ne valide pas encore le parcours de jeu ni les échanges avec le serveur.
 
 ### Verdict par domaine
 
 | Domaine | État constaté dans le code | Validation |
 |---|---|---|
-| Projet Godot importable | `project.godot` présent ; scène principale déclarée ; chemin d’icône à vérifier/corriger | Non testé dans Godot 4.8 |
+| Projet Godot importable | `project.godot` présent ; import headless réussi sous Godot 4.8 ; référence d’icône à contrôler séparément | Validé par CI (import) |
 | Menu principal | Partiel : entrée solo active, duel/cartes/réglages désactivés | Non exécuté |
 | Connexion WebSocket | Implémentée | Non testée en exécution |
 | Handshake VP1.0 / authentification | Implémentés, mais incohérence sur `version_contrat` | Non validés |
@@ -31,9 +31,9 @@ Il reste toutefois un **prototype de début V4.0**, et non un portage fonctionne
 | Reconnexion | Logique présente dans `api_client.gd` | Non testée ; défaut de code de fermeture |
 | Android | Quelques adaptations de disposition et valeurs par défaut mobiles | Non testé ; export absent |
 | Tests automatisés Godot | Aucun fichier de test dans le dépôt | Absent |
-| CI Godot | Aucun workflow versionné | Absent |
+| CI Godot | Workflow headless actif ; import et lancement de la scène principale réussis | Validé sur un run GitHub Actions |
 
-**Conclusion :** le prototype a déjà franchi plusieurs briques de G2 et amorce une partie de G3. La priorité n'est pas de commencer G4, mais de rendre le dépôt importable, corriger les écarts de contrat, puis démontrer le parcours solo de bout en bout avant d'élargir au duel.
+**Conclusion :** le prototype a franchi le jalon d'import et de lancement headless de G2. La priorité est maintenant de corriger les écarts de contrat et de démontrer le parcours solo de bout en bout contre le serveur Python V3.0 avant d'élargir au duel.
 
 ## 2. Périmètre et méthode
 
@@ -74,18 +74,18 @@ La configuration mentionne également le moteur physique Jolt et le pilote Windo
 - une scène principale est déclarée et son UID correspond à `Main.tscn` ;
 - les chemins statiques du menu vers le script et la scène Lobby existent.
 
-**Ce qu'elle ne permet pas encore de conclure :**
-- que Godot 4.8 importe le projet sans erreur ;
-- que tous les scripts GDScript compilent et que les scènes s'instancient ;
-- que les ressources sont importées correctement sur un clone vierge ;
-- que le menu et le parcours solo fonctionnent à l'exécution.
+**Validation désormais obtenue :** le workflow GitHub Actions a importé le projet avec Godot 4.8 et lancé la scène principale en mode headless sans échec.
 
-**Actions :**
-1. Ajouter `icon.svg` ou corriger `config/icon`.
-2. Cloner le dépôt dans un répertoire vierge et l'ouvrir avec Godot 4.8.
-3. Lancer la scène principale, vérifier l'absence d'erreurs dans l'éditeur et dans la console, puis tester le bouton « Jouer (solo) ».
-4. Capturer la version exacte de Godot, la plateforme, les messages d'import et le résultat du lancement.
-5. Ajouter ensuite une vérification headless en intégration continue.
+**Ce que cette validation ne permet pas encore de conclure :**
+- que tous les chemins et ressources non bloquants sont exempts d'avertissements ;
+- que le parcours solo fonctionne à l'exécution ;
+- que la connexion WebSocket, les snapshots et les actions fonctionnent avec le serveur Python ;
+- que le client fonctionne sur Android ou sur appareil physique.
+
+**Actions restantes :**
+1. Vérifier la référence à `res://icon.svg` et ajouter la ressource ou corriger la configuration si nécessaire.
+2. Tester interactivement le menu et le bouton « Jouer (solo) » dans l'éditeur Godot.
+3. Conserver le workflow headless comme contrôle de non-régression et compléter ultérieurement par des tests automatisés GDScript.
 
 ### 3.2 Menu et navigation
 
@@ -284,9 +284,9 @@ En revanche :
 
 ### 3.11 Tests et intégration continue
 
-Le dépôt ne contient pas de répertoire `tests/`, aucun test GDScript et aucun workflow GitHub Actions dans l'arborescence observée.
+Le dépôt ne contient pas encore de répertoire `tests/` ni de tests GDScript. En revanche, un workflow GitHub Actions est maintenant présent dans `.github/workflows/godot-headless.yml` et a réussi son premier run : installation de Godot 4.8, import headless du projet et lancement headless de la scène principale.
 
-**Action :** créer un minimum de tests de contrat/décodage et un lancement headless Godot en CI maintenant que `project.godot` est présent. Les essais réseau réels resteront des tests d'intégration distincts, à lancer contre les serveurs Python.
+**Action :** ajouter des tests GDScript et des tests de contrat/décodage. Les essais réseau réels resteront des tests d'intégration distincts, à lancer contre les serveurs Python.
 
 ## 4. Écarts documentaires
 
@@ -377,27 +377,31 @@ Le dépôt Python au tag `v3.0` contient bien le tag de version, mais le `docs/d
 - [Serveur WebSocket](https://github.com/CDidiou/aiematour/blob/v3.0/src/aiematour/server/websocket_server.py)
 - [Gestion des salons](https://github.com/CDidiou/aiematour/blob/v3.0/src/aiematour/server/lobby_manager.py)
 
-## 8. Vérification automatisée Godot — workflow ajouté, exécution en attente
+## 8. Vérification automatisée Godot — premier run réussi
 
-Un workflow GitHub Actions a été ajouté dans `.github/workflows/godot-headless.yml` (commit `e93bfe84e9a57c3f76f4d3b37bc921fb1f040351`).
+Le workflow GitHub Actions `.github/workflows/godot-headless.yml` a été exécuté avec succès.
 
-Il prévoit, sur Ubuntu :
-1. le checkout du dépôt ;
-2. l'installation de Godot 4.8.0 ;
-3. l'affichage de la version ;
-4. l'import du projet avec `godot --headless --editor --path . --quit` ;
-5. le lancement de la scène principale pendant cinq secondes avec `godot --headless --path . --quit-after 5`.
+- **Run :** [51390024033](https://github.com/CDidiou/AieMaTour-Godot/actions/runs/51390024033)
+- **Commit testé :** `fd6250ff5bcaf1a4349d0422a131fd57c13d6224` sur `main`
+- **Job :** `import-and-launch`
+- **Version détectée :** `4.8.stable.official.6b1d9928d`
+- **Résultat global :** `completed / success`
+- **Durée observée :** environ 21 secondes.
 
-GitHub reconnaît le workflow et son état est `active`. Toutefois, au moment de cette vérification, l'API GitHub ne retourne aucune exécution associée au commit ni aucun run récent. **Aucun résultat de test ne peut donc être déclaré.**
+Les étapes suivantes ont toutes réussi :
+1. checkout du dépôt ;
+2. installation de Godot 4.8 ;
+3. affichage de la version ;
+4. import du projet avec `godot --headless --editor --path . --quit` ;
+5. lancement de la scène principale avec `godot --headless --path . --quit-after 5`.
 
-L'environnement d'audit courant ne dispose pas de l'exécutable Godot et ne peut pas résoudre `github.com` depuis le terminal : le clone propre local et le lancement Godot n'ont pas pu être effectués ici. L'ajout du workflow fournit le mécanisme de validation, pas la preuve de réussite.
+Les logs confirment l'import du système de fichiers, l'enregistrement des classes, le scan des actions et le réimport des ressources graphiques. Au lancement, la console affiche : `AieMaTour V4 - Menu principal chargé`.
 
-**À faire dès qu'une exécution est disponible :**
-- vérifier le statut des deux étapes (import et lancement) ;
-- examiner les logs complets en cas d'échec ;
-- corriger les erreurs GDScript ou ressources détectées ;
-- consigner dans ce document le lien du run, le SHA testé et le résultat.
+**Portée exacte du résultat :** cette exécution valide le checkout, l'import du projet et le démarrage headless de la scène principale avec Godot 4.8. Elle ne valide pas le parcours solo interactif, l'authentification, les échanges WebSocket avec le serveur Python V3.0, les snapshots, les actions en partie, le duel, ni l'export ou l'exécution Android.
 
+**Observation non bloquante :** le workflow utilise `actions/checkout@v4`. Les logs signalent que cette version cible Node.js 20, désormais déprécié par le runner GitHub qui bascule vers Node.js 24. Prévoir une mise à jour de l'action checkout vers une version récente compatible.
+
+**Prochain jalon :** lancer un test d'intégration réel du parcours solo Godot ↔ serveur Python V3.0 et consigner les étapes, versions, logs et résultats.
 ---
 
-**Conclusion finale (mise à jour après ajout de `project.godot`) :** le dépôt franchit un jalon important : il contient maintenant sa configuration Godot, déclare `Main.tscn` comme scène principale et les chemins statiques du menu vers Lobby sont présents. L'ancien constat « projet bloqué par l'absence de `project.godot` » est donc obsolète. Il reste à corriger la référence à `res://icon.svg`, puis surtout à effectuer un import et un lancement réels avec Godot 4.8. Les écarts de protocole et les défauts du parcours solo décrits plus haut restent à traiter. G2 ne peut pas encore être considérée comme validée : le workflow headless est maintenant en place mais son premier run reste à obtenir ; le prochain jalon est un import/lancement réussi depuis ce workflow, puis une partie solo complète contre le serveur Python tagué `v3.0`, avec logs et critères de sortie vérifiés.
+**Conclusion finale (mise à jour après le premier run CI réussi) :** le dépôt contient sa configuration Godot, déclare `Main.tscn` comme scène principale et passe désormais avec succès l'import et le lancement headless sous Godot 4.8. Le premier verrou technique G2 — projet clonable/importable et scène principale démarrable en CI — est levé. La référence à `res://icon.svg` reste à vérifier, sans être considérée comme bloquante au vu du run réussi. Les écarts de protocole et les défauts du parcours solo décrits plus haut restent à traiter. G2 n'est pas encore validée de bout en bout : le prochain jalon est une partie solo complète contre le serveur Python tagué `v3.0`, avec authentification, salon, snapshots, action, fin de partie et rejeu testés et consignés.
