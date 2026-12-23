@@ -20,6 +20,11 @@ var _action_accepted := false
 var _soldier_seen := false
 var _abandon_sent := false
 var _first_finished := false
+var _drop_sent := false
+var _connection_lost := false
+var _connection_resumed := false
+var _resync_sent := false
+var _last_tick_before_drop := -1
 
 
 func _initialize() -> void:
@@ -33,6 +38,8 @@ func _run() -> void:
 	_client.authenticated.connect(_on_authenticated)
 	_client.message_received.connect(_on_message)
 	_client.connection_failed.connect(_on_connection_failed)
+	_client.connection_lost.connect(_on_connection_lost)
+	_client.connection_resumed.connect(_on_connection_resumed)
 	_client.connect_to_server(SERVER_URL, "Godot-CI")
 
 	var started := Time.get_ticks_msec()
@@ -58,6 +65,18 @@ func _on_authenticated(profile: Dictionary) -> void:
 
 func _on_connection_failed(message: String) -> void:
 	_fail("Connexion/handshake impossible : " + message)
+
+
+func _on_connection_lost() -> void:
+	_connection_lost = true
+	print("[solo-integration] Coupure simulée : reprise attendue")
+
+
+func _on_connection_resumed() -> void:
+	_connection_resumed = true
+	print("[solo-integration] Session reprise : demande de resynchronisation")
+	_client.send("resync_request", {}, _partie_id)
+	_resync_sent = true
 
 
 func _on_message(message: Dictionary) -> void:
@@ -115,8 +134,15 @@ func _on_message(message: Dictionary) -> void:
 						_client.send("abandonner", {}, _partie_id)
 						return
 			elif _game_count == 2:
-				print("[solo-integration] Snapshot reçu après rejeu")
-				_finish_success()
+				var tick := int(message.get("tick", -1))
+				if not _drop_sent:
+					_drop_sent = true
+					_last_tick_before_drop = tick
+					print("[solo-integration] Rejeu : coupure WebSocket volontaire")
+					_client.socket.close()
+				elif _resync_sent and _connection_resumed and tick > _last_tick_before_drop:
+					print("[solo-integration] Snapshot reçu après reconnexion et resynchronisation, tick ", tick)
+					_finish_success()
 		"action_result":
 			if payload.get("status") == "accepted":
 				_action_accepted = true
@@ -137,7 +163,7 @@ func _on_message(message: Dictionary) -> void:
 
 
 func _finish_success() -> void:
-	if not _action_accepted or not _soldier_seen or not _first_finished or not _replay_sent:
+	if not _action_accepted or not _soldier_seen or not _first_finished or not _replay_sent or not _connection_lost or not _connection_resumed or not _resync_sent:
 		_fail("Un critère de validation manque avant la fin du test")
 		return
 	_done = true
