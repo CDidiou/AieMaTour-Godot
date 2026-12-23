@@ -1,0 +1,152 @@
+extends SceneTree
+# Test d'intégration réel : ApiClient Godot -> serveur Python V3.0.
+# Le test traverse connexion, authentification, salon, partie, snapshot,
+# pose acceptée, fin par abandon, retour au salon et rejeu.
+
+const ApiClientScript = preload("res://scripts/network/api_client.gd")
+const SERVER_URL := "ws://127.0.0.1:8766"
+const TIMEOUT_MS := 30000
+
+var _client: Node
+var _done := false
+var _exit_code := 1
+var _game_count := 0
+var _partie_id := ""
+var _first_partie_id := ""
+var _ready_sent := false
+var _replay_sent := false
+var _action_sent := false
+var _action_accepted := false
+var _soldier_seen := false
+var _abandon_sent := false
+var _first_finished := false
+
+
+func _initialize() -> void:
+	call_deferred("_run")
+
+
+func _run() -> void:
+	print("[solo-integration] Démarrage du client Godot vers ", SERVER_URL)
+	_client = ApiClientScript.new()
+	root.add_child(_client)
+	_client.authenticated.connect(_on_authenticated)
+	_client.message_received.connect(_on_message)
+	_client.connection_failed.connect(_on_connection_failed)
+	_client.connect_to_server(SERVER_URL, "Godot-CI")
+
+	var started := Time.get_ticks_msec()
+	while not _done and Time.get_ticks_msec() - started < TIMEOUT_MS:
+		await process_frame
+
+	if not _done:
+		_fail("Délai dépassé après %d ms" % TIMEOUT_MS)
+
+	if is_instance_valid(_client):
+		_client.disconnect_from_server()
+	print("[solo-integration] ", "SUCCÈS" if _exit_code == 0 else "ÉCHEC")
+	quit(_exit_code)
+
+
+func _on_authenticated(profile: Dictionary) -> void:
+	print("[solo-integration] Authentifié : ", profile.get("pseudo", "?"))
+	_client.send("creer_salon", {
+		"mode": "solo",
+		"difficulte": "decouverte",
+	})
+
+
+func _on_connection_failed(message: String) -> void:
+	_fail("Connexion/handshake impossible : " + message)
+
+
+func _on_message(message: Dictionary) -> void:
+	var message_type := str(message.get("type", ""))
+	var payload: Dictionary = message.get("payload", {})
+
+	match message_type:
+		"salon":
+			var salon: Dictionary = payload.get("salon", {})
+			if salon.get("statut") == "attente":
+				if _first_finished and not _replay_sent:
+					_replay_sent = true
+					print("[solo-integration] Retour au salon : demande de rejeu")
+					_client.send("pret")
+				elif _game_count == 0 and not _ready_sent:
+					_ready_sent = true
+					print("[solo-integration] Salon créé : prêt")
+					_client.send("pret")
+		"debut_partie":
+			_game_count += 1
+			_partie_id = str(message.get("partie_id", ""))
+			if _partie_id.is_empty():
+				_fail("debut_partie sans partie_id")
+				return
+			if _game_count == 1:
+				_first_partie_id = _partie_id
+				print("[solo-integration] Première partie démarrée, camp ", payload.get("camp", "?"))
+			elif _game_count == 2:
+				if _partie_id == _first_partie_id:
+					_fail("Le rejeu a réutilisé le même partie_id")
+					return
+				print("[solo-integration] Rejeu confirmé : nouvelle partie ", _partie_id)
+			else:
+				_fail("Nombre inattendu de démarrages de partie")
+				return
+			_client.expect_traffic = true
+		"snapshot":
+			if _game_count == 1:
+				if not _action_sent and float(payload.get("energie", 0.0)) >= 3.0:
+					_action_sent = true
+					print("[solo-integration] Snapshot reçu : envoi d'une pose de Ninja")
+					_client.send("action", {
+						"action_id": "godot-ci-ninja-1",
+						"action_type": "poser_personnage",
+						"personnage": "Ninja",
+						"x": 216.0,
+						"y": 400.0,
+				}, _partie_id)
+				elif _action_accepted and not _soldier_seen:
+					for soldier in payload.get("soldats", []):
+						if soldier.get("camp") == "A" and soldier.get("nom") == "Ninja":
+							_soldier_seen = true
+						_abandon_sent = true
+						print("[solo-integration] Pose visible dans le snapshot : abandon contrôlé")
+						_client.send("abandonner", {}, _partie_id)
+						return
+			elif _game_count == 2:
+				print("[solo-integration] Snapshot reçu après rejeu")
+				_finish_success()
+		"action_result":
+			if payload.get("status") == "accepted":
+				_action_accepted = true
+				print("[solo-integration] action_result accepted")
+			else:
+				_fail("Pose refusée par le serveur : " + str(payload.get("reason", "raison inconnue")))
+		"partie_finished":
+			if _game_count != 1 or not _abandon_sent:
+				_fail("Fin de partie inattendue pendant le test")
+				return
+			_first_finished = true
+			_client.expect_traffic = false
+			print("[solo-integration] partie_finished reçu : ", payload.get("raison", "?"))
+		"refus":
+			_fail("Refus serveur : " + str(payload.get("code", payload.get("message", "?"))))
+		"error":
+			_fail("Erreur serveur : " + str(payload.get("code", payload.get("message", "?"))))
+
+
+func _finish_success() -> void:
+	if not _action_accepted or not _soldier_seen or not _first_finished or not _replay_sent:
+		_fail("Un critère de validation manque avant la fin du test")
+		return
+	_done = true
+	_exit_code = 0
+
+
+func _fail(reason: String) -> void:
+	if _done:
+		return
+	_done = true
+	_exit_code = 1
+	push_error("[solo-integration] " + reason)
