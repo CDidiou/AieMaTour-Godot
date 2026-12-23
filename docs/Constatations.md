@@ -377,6 +377,27 @@ Le dépôt Python au tag `v3.0` contient bien le tag de version, mais le `docs/d
 - [Serveur WebSocket](https://github.com/CDidiou/aiematour/blob/v3.0/src/aiematour/server/websocket_server.py)
 - [Gestion des salons](https://github.com/CDidiou/aiematour/blob/v3.0/src/aiematour/server/lobby_manager.py)
 
+## 8. Vérification automatisée Godot — workflow ajouté, exécution en attente
+
+Un workflow GitHub Actions a été ajouté dans `.github/workflows/godot-headless.yml` (commit `e93bfe84e9a57c3f76f4d3b37bc921fb1f040351`).
+
+Il prévoit, sur Ubuntu :
+1. le checkout du dépôt ;
+2. l'installation de Godot 4.8.0 ;
+3. l'affichage de la version ;
+4. l'import du projet avec `godot --headless --editor --path . --quit` ;
+5. le lancement de la scène principale pendant cinq secondes avec `godot --headless --path . --quit-after 5`.
+
+GitHub reconnaît le workflow et son état est `active`. Toutefois, au moment de cette vérification, l'API GitHub ne retourne aucune exécution associée au commit ni aucun run récent. **Aucun résultat de test ne peut donc être déclaré.**
+
+L'environnement d'audit courant ne dispose pas de l'exécutable Godot et ne peut pas résoudre `github.com` depuis le terminal : le clone propre local et le lancement Godot n'ont pas pu être effectués ici. L'ajout du workflow fournit le mécanisme de validation, pas la preuve de réussite.
+
+**À faire dès qu'une exécution est disponible :**
+- vérifier le statut des deux étapes (import et lancement) ;
+- examiner les logs complets en cas d'échec ;
+- corriger les erreurs GDScript ou ressources détectées ;
+- consigner dans ce document le lien du run, le SHA testé et le résultat.
+
 ---
 
-**Conclusion finale (mise à jour après ajout de `project.godot`) :** le dépôt franchit un jalon important : il contient maintenant sa configuration Godot, déclare `Main.tscn` comme scène principale et les chemins statiques du menu vers Lobby sont présents. L'ancien constat « projet bloqué par l'absence de `project.godot` » est donc obsolète. Il reste à corriger la référence à `res://icon.svg`, puis surtout à effectuer un import et un lancement réels avec Godot 4.8. Les écarts de protocole et les défauts du parcours solo décrits plus haut restent à traiter. G2 ne peut pas encore être considérée comme validée : le prochain jalon est un lancement reproductible depuis un clone vierge, puis une partie solo complète contre le serveur Python tagué `v3.0`, avec logs et critères de sortie vérifiés.
+**Conclusion finale (mise à jour après ajout de `project.godot`) :** le dépôt franchit un jalon important : il contient maintenant sa configuration Godot, déclare `Main.tscn` comme scène principale et les chemins statiques du menu vers Lobby sont présents. L'ancien constat « projet bloqué par l'absence de `project.godot` » est donc obsolète. Il reste à corriger la référence à `res://icon.svg`, puis surtout à effectuer un import et un lancement réels avec Godot 4.8. Les écarts de protocole et les défauts du parcours solo décrits plus haut restent à traiter. G2 ne peut pas encore être considérée comme validée : le workflow headless est maintenant en place mais son premier run reste à obtenir ; le prochain jalon est un import/lancement réussi depuis ce workflow, puis une partie solo complète contre le serveur Python tagué `v3.0`, avec logs et critères de sortie vérifiés.
