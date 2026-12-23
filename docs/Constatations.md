@@ -407,7 +407,7 @@ Les logs confirment l'import du système de fichiers, l'enregistrement des class
 **Prochain jalon :** lancer un test d'intégration réel du parcours solo Godot ↔ serveur Python V3.0 et consigner les étapes, versions, logs et résultats.
 ---
 
-**Conclusion finale (mise à jour après les tests de destruction des tours) :** le projet Godot importe et démarre sous Godot 4.8 headless. Le parcours réseau solo, le rejeu, la reprise/resynchronisation et le traitement UI des trois issues passent en CI. Le moteur Python V3.0 confirme également les calculs victoire/défaite/égalité après destruction des tours. En revanche, la simulation d'un combat complet par les unités jusqu'à la destruction effective des tours et la transmission réseau de cette fin normale restent à démontrer. Les erreurs réseau exhaustives, les essais interactifs et Android restent également à valider. G2 n'est pas encore entièrement close.
+**Conclusion finale (mise à jour après le combat réel accéléré) :** le projet Godot importe et démarre sous Godot 4.8 headless. Le parcours réseau solo, le rejeu, la reprise/resynchronisation et le traitement UI des trois issues passent en CI. Un combat accéléré par les règles de test a également été joué par ticks normaux : le Golem se déplace et détruit la tour adverse, le serveur détecte la victoire normale et transmet `partie_finished` au client Godot. Ce jalon moteur → serveur → client est validé. Les règles standard/IA, la défaite normale du client, le duel, les erreurs réseau exhaustives, les essais interactifs et Android restent à valider. G2 n'est pas encore entièrement close.
 
 
 ## 9. Intégration réseau solo Godot ↔ Python V3.0 — premier run réussi
@@ -477,3 +477,47 @@ Le test est intégré au workflow `.github/workflows/godot-solo-integration.yml`
 **Portée exacte — attention :** ce test valide le calcul des issues du moteur après destruction des tours. Il applique les dégâts via `Tour.blesser()` puis appelle `Partie.actualiser_etat()`. Il ne simule pas encore un combat complet où les soldats se déplacent, attaquent et détruisent les tours au fil des ticks. Il ne valide donc pas encore le déroulement d'un match réel jusqu'à sa conclusion.
 
 **Prochaine étape pour la validation complète :** ajouter un scénario déterministe qui fait progresser `Partie.avancer()` jusqu'à la destruction effective des tours par les unités, puis vérifier que le serveur WebSocket transmet le résultat final au client Godot sans abandon artificiel.
+
+
+## 12. Combat réel solo jusqu'à destruction de tour — CI réussie
+
+Le scénario réseau Godot a été étendu pour jouer une partie réelle jusqu'à une issue normale, sans commande d'abandon.
+
+### Montage de test
+
+- Le workflow lance toujours le véritable serveur WebSocket Python V3.0 et le véritable client Godot 4.8.
+- Le serveur utilise maintenant le fixture `tests/integration/server_fixture.py`, qui instancie le vrai `ServeurWebSocket` et le vrai moteur `Partie`, avec des règles accélérées dédiées au test et sans IA adverse.
+- Le client Godot place un Golem du camp A dans sa zone autorisée. La simulation avance ensuite par les ticks normaux du moteur ; le soldat se déplace, atteint la tour B et l'attaque.
+- Le client attend le message réseau `partie_finished` et exige `raison=tours_detruites`, `vainqueur=A`, `egalite=false`. L'abandon n'est pas utilisé pour conclure ce premier match.
+- Le scénario poursuit ensuite le rejeu, la coupure WebSocket volontaire et la reconnexion/resynchronisation.
+
+### Résultat vérifié
+
+- **Run :** [51398980585 — Godot solo server integration #18](https://github.com/CDidiou/AieMaTour-Godot/actions/runs/51398980585)
+- **Commit testé :** `82f77566b4b90ec930fb661fbee7996e18da1644`
+- **Job :** `solo-network-integration`, `completed / success`
+- **Godot :** `4.8.stable.official.6b1d9928d`
+- **Serveur Python :** tag `v3.0`
+- **Durée du combat :** 19 ticks de simulation.
+
+Les logs confirment successivement :
+1. authentification du client Godot ;
+2. création du salon et démarrage de la partie ;
+3. action de pose du Golem acceptée ;
+4. Golem présent dans un snapshot ;
+5. réception de `partie_finished` avec `vainqueur=A`, `egalite=false`, `raison=tours_detruites` et `ticks=19` ;
+6. retour au salon et rejeu avec un nouvel identifiant ;
+7. coupure WebSocket, reprise de session, demande de resynchronisation et snapshot reçu ;
+8. fin du script avec `[solo-integration] SUCCÈS`.
+
+Les étapes supplémentaires du même workflow passent également : calcul des trois issues du moteur Python (victoire/défaite/égalité après destruction des tours) et test headless du traitement UI des trois résultats.
+
+### Portée et limites
+
+**Acquis :** un vrai cycle de combat moteur — déplacement et attaque du Golem par ticks normaux — détruit la tour adverse ; le serveur détecte l'issue normale et la transmet au client Godot via WebSocket. Le rejeu et la reconnexion restent fonctionnels après cette victoire.
+
+**Limite :** le fixture utilise des règles artificiellement accélérées (PV des tours réduits, vitesse du camp A augmentée, dégâts des tours neutralisés, pas d'IA adverse) pour rendre le scénario court et déterministe. Ce test prouve l'enchaînement moteur → serveur → client, mais ne valide pas l'équilibrage d'une partie standard, ni une partie complète avec les paramètres normaux ou l'IA.
+
+**Prochaine validation :** jouer une partie avec les règles normales (et l'IA découverte), puis vérifier aussi une défaite normale du client. Les essais interactifs avec fenêtre Godot et sur Android restent séparés.
+
+**Conclusion G2 :** le jalon de combat réseau solo jusqu'à une fin normale est désormais validé dans un scénario accéléré automatisé. G2 progresse nettement, mais n'est pas entièrement close tant que les règles standard, le duel, les erreurs réseau et Android ne sont pas validés.
