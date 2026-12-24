@@ -1,7 +1,7 @@
 # Audit technique — AieMaTour-Godot (chantier V4.0)
 
 **Date de l'audit initial :** 23 décembre 2026  
-**Dernière mise à jour :** 23 décembre 2026  
+**Dernière mise à jour :** 24 décembre 2026  
 **Dépôt audité :** https://github.com/CDidiou/AieMaTour-Godot  
 **Branche :** `main`  
 **Référence serveur :** dépôt `CDidiou/aiematour`, tag `v3.0`  
@@ -521,3 +521,83 @@ Les étapes supplémentaires du même workflow passent également : calcul des t
 **Prochaine validation :** jouer une partie avec les règles normales (et l'IA découverte), puis vérifier aussi une défaite normale du client. Les essais interactifs avec fenêtre Godot et sur Android restent séparés.
 
 **Conclusion G2 :** le jalon de combat réseau solo jusqu'à une fin normale est désormais validé dans un scénario accéléré automatisé. G2 progresse nettement, mais n'est pas entièrement close tant que les règles standard, le duel, les erreurs réseau et Android ne sont pas validés.
+
+
+## 13. Mise à jour de l'audit — état V4.0 au 24 décembre 2026
+
+Cette section complète et, lorsqu'il y a contradiction, remplace les constats plus anciens des sections précédentes. Elle distingue les éléments visibles dans le dépôt GitHub de ceux signalés pendant la revue comme travaux récents de l'auteur, qui devront être confirmés sur le commit correspondant.
+
+### 13.1 Avancées d'interface signalées depuis le dernier audit
+
+Les évolutions suivantes sont signalées comme réalisées ou constatées sur la version de travail actuelle :
+
+| Élément | État V4.0 signalé | Référence V3.0 / comportement historique | Suite |
+|---|---|---|---|
+| Chargement du thème | Chargement du thème désormais opérationnel côté Godot | Thèmes sélectionnables depuis les réglages Pygame | Vérifier les thèmes disponibles, les ressources facultatives et le repli en cas de thème invalide |
+| Portées d'attaque | Touche **P** pour afficher/masquer les portées | Même commande dans le client Pygame | Vérifier que l'état est cohérent après nouvelle partie et changement de camp |
+| Noms des joueurs | Affichage du nom des joueurs en haut et en bas de l'écran de jeu | Informations joueurs présentes dans le parcours duel historique | Vérifier l'ordre, l'orientation, les pseudos longs et le cas solo |
+| Cartes de personnages en jeu | Les six cartes sont disposées sur **deux lignes** | Les six cartes étaient disposées sur une seule ligne | Disposition actuelle à conserver ; contrôler le rendu portrait/paysage et les petites résolutions |
+
+Ces quatre points sont des constats de travail communiqués pour cette mise à jour. Ils ne sont pas tous vérifiables dans les fichiers actuellement consultés sur la branche GitHub : en particulier, le script `game_view.gd` récupéré depuis `main` construit encore une grille avec `GridContainer.columns = 3` (donc deux rangées pour six personnages), mais ne montre pas explicitement les libellés de joueurs ni le traitement de la touche P. Il faudra synchroniser le dépôt avec le dernier état de travail pour que l'audit de code puisse les confirmer.
+
+### 13.2 Thèmes : fonctionnalité désormais présente dans le dépôt
+
+Le dépôt contient `scripts/theme_store.gd` et `scripts/settings.gd`. Le premier :
+- recherche les thèmes JSON dans `res://resources/themes/` ;
+- sélectionne le thème mémorisé dans `user://client.cfg`, avec repli sur `classic` ;
+- vérifie les sections et la présence des six images obligatoires ;
+- refuse les chemins de ressources sortant de `resources/` ;
+- expose couleurs, nombres, textures, polices et sons ;
+- applique la police générale à la fenêtre et une police spécifique aux titres.
+
+Le second propose le choix du thème et de la difficulté solo, puis enregistre les préférences. `main.gd` applique le thème au menu et réapplique les réglages après fermeture de l'écran de configuration ; `lobby.gd`, `game_view.gd` et `board.gd` consomment également `ThemeStore`.
+
+**Conclusion actualisée :** le chargement et l'application des thèmes ne sont plus une fonctionnalité absente. La couverture restante porte sur les essais fonctionnels : changement effectif de thème, persistance après redémarrage, ressource manquante, JSON invalide, thème incomplet et rendu de chaque écran. La validation statique du chargeur ne remplace pas ces essais.
+
+### 13.3 Menu : réglages présents, catalogue toujours absent
+
+Le menu principal actuel contient les entrées Solo, Duel, Cartes, Réglages et Quitter. Dans `main.gd`, le bouton Réglages est réactivé et ouvre `settings.gd` : les anciens constats indiquant que les réglages sont désactivés sont donc dépassés.
+
+En revanche, le bouton **Cartes** de `scenes/Main.tscn` est toujours déclaré `disabled = true`. Aucun écran de catalogue Godot n'est actuellement relié au menu. C'est un écart fonctionnel net par rapport au client Pygame V3.0 : son écran `EcranCartes` présente le catalogue des six personnages avec portrait, statistiques, forces et faiblesses.
+
+**Écart restant prioritaire côté menu :** créer l'écran Catalogue/Cartes dans Godot et le relier au bouton correspondant. Le catalogue devrait réutiliser les données de référence du jeu plutôt que recopier en dur les caractéristiques. Il faudra notamment décider si l'écran est consultable hors connexion et comment il s'adapte au format portrait.
+
+Le menu propose aussi désormais un chemin Duel vers le Lobby ; cela ne signifie pas que le parcours duel est terminé ou validé. La création, la liste et la jonction des salons sont présentes dans le code de `lobby.gd` et `duel_room.gd`, mais restent à valider de bout en bout avec deux clients.
+
+### 13.4 Corrections de constats devenus obsolètes
+
+La lecture de l'arborescence actuelle de `main` montre également que plusieurs remarques anciennes doivent être rectifiées :
+
+- **Icône :** `icon.svg` et `icon.svg.import` sont présents à la racine ; la remarque signalant l'absence de `icon.svg` est à considérer comme levée.
+- **Export :** `export_presets.cfg` est présent. Cela lève l'affirmation selon laquelle aucun preset d'export n'existe, mais ne prouve ni qu'un APK peut être construit dans l'environnement courant, ni que l'application fonctionne sur un appareil Android. Il faut contrôler le preset et effectuer un export réel.
+- **Réactions :** les ressources d'emoji sont présentes dans le dépôt. `assets.gd`, `game_view.gd`, `board.gd` et `lobby.gd` contiennent le chargement, l'envoi en duel et l'affichage des réactions. L'ancien constat « réactions non traitées » est dépassé au niveau du code ; le comportement reste à valider en duel avec deux clients.
+- **Réglages :** le bouton Réglages est réactivé par `main.gd`, même si la scène conserve `disabled = true` dans le fichier TSCN avant exécution. Le constat doit donc être formulé à l'exécution : le bouton est activé par le script et ouvre l'écran des réglages.
+- **Catalogue :** contrairement aux réglages, le bouton Cartes reste désactivé et aucun écran catalogue n'est relié au menu.
+
+### 13.5 État fonctionnel consolidé après cette mise à jour
+
+| Fonctionnalité | État retenu |
+|---|---|
+| Connexion et parcours solo réseau | Validés par les scénarios CI déjà documentés |
+| Combat solo accéléré jusqu'à une victoire normale | Validé par CI ; paramètres de test non représentatifs d'une partie standard |
+| Reconnexion et resynchronisation | Validées dans le scénario CI volontairement déclenché |
+| Chargement des thèmes | Implémenté dans le dépôt ; fonctionnement signalé comme opérationnel, cas limites à tester |
+| Réglages du menu | Présents et accessibles dans le code actuel |
+| Affichage des portées par P | Signalé comme opérationnel dans la version de travail ; confirmation dans le dépôt à faire |
+| Noms des joueurs haut/bas | Signalé comme réalisé ; confirmation dans le dépôt à faire |
+| Cartes de personnages en deux lignes | Présent dans le code actuel (grille à trois colonnes pour six cartes) |
+| Catalogue détaillé accessible depuis le menu | Absent ; bouton Cartes désactivé |
+| Réactions | Implémentées dans le code ; validation duel à deux clients à réaliser |
+| Duel réseau | Parcours partiellement présent ; validation complète à deux clients non acquise |
+| Android | Preset présent ; export et essai sur appareil non validés |
+
+### 13.6 Prochaines actions recommandées
+
+1. **Synchroniser le dépôt avec la version de travail récente**, en particulier les changements de touche P et d'affichage des noms, puis rattacher les constats à un commit précis.
+2. **Créer l'écran Catalogue** des six personnages (portrait, coût, PV, dégâts, vitesse, portée, forces/faiblesses) et activer le bouton Cartes.
+3. Réaliser une recette visuelle de l'écran de jeu : orientation A/B, noms des deux joueurs, portées avec P, grille de cartes, tailles d'écran portrait et paysage.
+4. Tester les thèmes : changement, sauvegarde, redémarrage, ressource absente et thème invalide.
+5. Valider le duel avec deux clients : salons, démarrage, pseudos, réactions, rejeu, départ d'un joueur et reprise après coupure.
+6. Vérifier le preset Android, produire un APK debug et effectuer un essai sur appareil.
+
+**Conclusion actualisée :** le portage V4.0 a progressé au-delà du premier prototype réseau décrit dans les premières sections : les réglages et le chargement des thèmes existent, les réactions sont câblées, et le menu permet d'entrer dans le parcours duel. L'écart fonctionnel le plus visible signalé à ce stade est le **catalogue des personnages**, encore absent du menu Godot. Le duel complet, la validation visuelle, les cas limites de thèmes et Android restent des jalons distincts avant de considérer le portage comme fonctionnel.
