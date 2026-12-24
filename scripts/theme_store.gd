@@ -11,6 +11,7 @@ const REQUIRED_IMAGES := ["golem", "ninja", "archer", "dragon", "pirate", "mage"
 static var _data := {}
 static var _name := ""
 static var _loaded := false
+static var load_error := "" # motif du dernier échec au démarrage, à montrer à l'écran
 
 
 static func current_name() -> String:
@@ -95,8 +96,14 @@ static func _ensure() -> void:
 	_loaded = true
 	var prefs := ConfigFile.new()
 	prefs.load(PREFS_PATH)
-	if select(str(prefs.get_value("affichage", "theme", DEFAULT_NAME))) != "":
-		select(DEFAULT_NAME)
+	var wanted := str(prefs.get_value("affichage", "theme", DEFAULT_NAME))
+	var error := select(wanted)
+	if error != "":
+		load_error = "Thème « %s » non chargé : %s" % [wanted, error]
+		if wanted != DEFAULT_NAME:
+			error = select(DEFAULT_NAME)
+			if error != "":
+				load_error += "\nThème « %s » non chargé : %s" % [DEFAULT_NAME, error]
 
 
 static func _value(path: String):
@@ -134,11 +141,15 @@ static func _safe(relative: String) -> bool:
 	return true
 
 
+static func _why(relative: String) -> String:
+	return "non importée par Godot" if FileAccess.file_exists(ROOT + relative) else "absente"
+
+
 # Mêmes exigences que le chargeur Python : sections présentes, chemins internes,
 # six images de personnages. Les autres fichiers absents sont de simples avertissements.
 static func _check(data: Dictionary) -> String:
 	if data.is_empty():
-		return "fichier absent ou JSON invalide"
+		return "fichier .json absent ou invalide dans " + THEMES_DIR
 	for section in ["nom", "game", "images"]:
 		if not data.get(section) is Dictionary:
 			return "section « %s » manquante" % section
@@ -152,9 +163,9 @@ static func _check(data: Dictionary) -> String:
 				return "chemin interdit : %s.%s" % [category, key]
 			var found := ResourceLoader.exists(ROOT + relative)
 			if category == "images" and key in REQUIRED_IMAGES and not found:
-				return "image de personnage absente : " + key
+				return "image de personnage %s : %s" % [_why(relative), ROOT + relative]
 			if not found:
-				push_warning("Ressource absente : %s (%s)" % [key, relative])
+				push_warning("Ressource %s : %s (%s)" % [_why(relative), key, relative])
 	for key in REQUIRED_IMAGES:
 		if not data["images"].has(key):
 			return "image de personnage non déclarée : " + key

@@ -78,6 +78,7 @@ func _save() -> void:
 	if prefs.save(ThemeStore.PREFS_PATH) != OK:
 		_message.text = "Enregistrement impossible"
 		return
+	ThemeStore.load_error = ""
 	ThemeStore.apply(get_window())
 	ThemeStore.apply_title(_title)
 	_message.text = "Préférences enregistrées"

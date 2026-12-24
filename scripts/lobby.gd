@@ -27,6 +27,8 @@ var _partie_id := ""
 var _starting := false # solo : salon demandé, partie pas encore commencée
 var _action_count := 0
 var _list_timer := 0.0
+var _my_name := ""
+var _opponent_name := ""
 
 
 func _ready() -> void:
@@ -165,6 +167,10 @@ func _on_message(message: Dictionary) -> void:
 			_starting = false
 			_partie_id = message["partie_id"]
 			api_client.expect_traffic = true
+			var opponent_name := _opponent_name
+			if mode == "solo":
+				opponent_name = "IA (%s)" % DIFFICULTIES[difficulty_input.selected].to_upper()
+			game.set_players(_my_name, opponent_name)
 			game.start(payload)
 			if api_client.contract_warning != "":
 				game.show_message(api_client.contract_warning)
@@ -203,6 +209,10 @@ func _on_salon(salon: Dictionary) -> void:
 			me = participant
 		else:
 			opponent = participant
+	if not me.is_empty():
+		_my_name = me["pseudo"]
+	if not opponent.is_empty():
+		_opponent_name = opponent["pseudo"]
 	# Réponse à « quitter_salon » : je n'y suis plus.
 	if me.is_empty() or salon.get("statut") != "attente":
 		return

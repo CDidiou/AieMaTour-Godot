@@ -28,6 +28,7 @@ const COLORS := {
 var camp := "A"
 var tower_range := 0.0
 var show_zone := false
+var show_range := true
 
 var _width := 432.0
 var _height := 576.0
@@ -242,7 +243,7 @@ func _draw() -> void:
 
 # La portée ne déborde pas du terrain.
 func _draw_range(center: Vector2, reach: float, color: Color) -> void:
-	if reach <= 0.0:
+	if not show_range or reach <= 0.0:
 		return
 	var circle := PackedVector2Array()
 	for i in 48:

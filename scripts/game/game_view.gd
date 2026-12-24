@@ -48,6 +48,11 @@ var _reaction_left := 0.0
 
 var _text_color: Color
 var _text_size := 16
+var _opponent_label: Label
+var _player_label: Label
+var _range_button: Button
+var _traits: Label
+var _catalog := {} # nom -> personnage de debut_partie
 var _music: AudioStreamPlayer
 var _jingle: AudioStreamPlayer
 
@@ -71,9 +76,35 @@ func _ready() -> void:
 	background.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(background)
 
+	# Adversaire en haut, joueur en bas, la partie au milieu.
+	var screen := VBoxContainer.new()
+	screen.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 8)
+	add_child(screen)
+
+	var top := HBoxContainer.new()
+	screen.add_child(top)
+	_opponent_label = _identity_label()
+	top.add_child(_opponent_label)
+	_range_button = Button.new()
+	_range_button.text = "Portée"
+	_range_button.toggle_mode = true
+	_range_button.button_pressed = true
+	_range_button.custom_minimum_size = Vector2(90, 44)
+	_range_button.focus_mode = Control.FOCUS_NONE
+	_range_button.toggled.connect(func(shown: bool):
+		_board.show_range = shown
+		_board.queue_redraw())
+	top.add_child(_range_button)
+	var quit := Button.new()
+	quit.text = "Abandonner"
+	quit.custom_minimum_size = Vector2(0, 44)
+	quit.focus_mode = Control.FOCUS_NONE
+	quit.pressed.connect(func(): _confirm.popup_centered())
+	top.add_child(quit)
+
 	_layout = BoxContainer.new()
-	_layout.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 8)
-	add_child(_layout)
+	_layout.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	screen.add_child(_layout)
 
 	_board = Board.new()
 	_board.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -89,7 +120,7 @@ func _ready() -> void:
 	_message = Label.new()
 	_message.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_message.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_message.custom_minimum_size = Vector2(0, 48)
+	_message.custom_minimum_size = Vector2(0, 28)
 	_style_label(_message)
 	panel.add_child(_message)
 
@@ -107,16 +138,27 @@ func _ready() -> void:
 	panel.add_child(_energy_bar)
 
 	_cards = GridContainer.new()
-	_cards.columns = 3
+	_cards.add_theme_constant_override("h_separation", 6)
 	panel.add_child(_cards)
+	_traits = Label.new()
+	_traits.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_traits.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_traits.custom_minimum_size = Vector2(0, 24)
+	_style_label(_traits)
+	panel.add_child(_traits)
 
 	_reaction_images = Assets.reactions()
+	var bottom := HBoxContainer.new()
+	bottom.custom_minimum_size = Vector2(0, 48)
+	screen.add_child(bottom)
+	_player_label = _identity_label()
+	bottom.add_child(_player_label)
 	_reaction_row = HBoxContainer.new()
-	panel.add_child(_reaction_row)
+	bottom.add_child(_reaction_row)
 	for emoji in _reaction_images:
 		var reaction := Button.new()
-		reaction.custom_minimum_size = Vector2(0, 52)
-		reaction.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		reaction.custom_minimum_size = Vector2(72, 48)
+		reaction.focus_mode = Control.FOCUS_NONE
 		if _reaction_images[emoji] != null:
 			reaction.icon = _reaction_images[emoji]
 			reaction.expand_icon = true
@@ -126,12 +168,6 @@ func _ready() -> void:
 		reaction.pressed.connect(_send_reaction.bind(emoji))
 		_reaction_row.add_child(reaction)
 		_reaction_buttons.append(reaction)
-
-	var quit := Button.new()
-	quit.text = "Abandonner"
-	quit.custom_minimum_size = Vector2(0, 44)
-	quit.pressed.connect(func(): _confirm.popup_centered())
-	panel.add_child(quit)
 
 	_confirm = ConfirmationDialog.new()
 	_confirm.dialog_text = "Abandonner la partie ?"
@@ -207,6 +243,13 @@ func _build_end_panel() -> void:
 # Panneau sous le terrain en portrait, à droite en paysage.
 func _adapt() -> void:
 	_layout.vertical = size.y >= size.x
+	# Une seule ligne de cartes sous le terrain ; deux dans le panneau étroit du paysage.
+	_cards.columns = 6 if _layout.vertical else 3
+
+
+func set_players(me: String, opponent: String) -> void:
+	_player_label.text = "Joueur : " + me
+	_opponent_label.text = "Adversaire : " + (opponent if opponent != "" else "?")
 
 
 func start(debut_partie: Dictionary) -> void:
@@ -229,32 +272,88 @@ func start(debut_partie: Dictionary) -> void:
 		child.queue_free()
 	_buttons.clear()
 	_costs.clear()
+	_catalog.clear()
+	_traits.text = ""
 
 	var images := Assets.characters()
 	for character in debut_partie["catalogue"]:
 		var character_name: String = character["nom"]
-		var button := Button.new()
-		button.toggle_mode = true
-		button.text = "%s\n%s" % [character_name, str(snappedf(character["cout"], 0.1)).trim_suffix(".0")]
-		button.custom_minimum_size = Vector2(0, 56)
-		if images.has(character_name):
-			button.icon = images[character_name]
-			button.expand_icon = true
-			button.add_theme_constant_override("icon_max_width", 40)
-		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		button.add_theme_font_size_override("font_size", _text_size)
-		var chosen := StyleBoxFlat.new()
-		chosen.bg_color = Color(1, 1, 1, 0.12)
-		chosen.set_border_width_all(4)
-		chosen.border_color = ThemeStore.color("game.selection", Color8(255, 230, 0))
-		chosen.set_corner_radius_all(6)
-		chosen.set_content_margin_all(4)
-		button.add_theme_stylebox_override("pressed", chosen)
-		button.add_theme_stylebox_override("hover_pressed", chosen)
-		button.pressed.connect(_select.bind(character_name))
+		_catalog[character_name] = character
+		var button := _card(_buttons.size() + 1, character, images.get(character_name))
 		_cards.add_child(button)
 		_buttons[character_name] = button
 		_costs[character_name] = character["cout"]
+
+
+# Carte : nom, portrait, touche et coût, sur la couleur du personnage.
+func _card(number: int, character: Dictionary, image: Texture2D) -> Button:
+	var character_name: String = character["nom"]
+	var button := Button.new()
+	button.toggle_mode = true
+	button.focus_mode = Control.FOCUS_NONE
+	button.custom_minimum_size = Vector2(0, 92)
+	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var color: Color = Board.COLORS.get(character_name, Color.GRAY)
+	for state in ["normal", "hover", "pressed", "hover_pressed"]:
+		var style := StyleBoxFlat.new()
+		style.bg_color = color
+		style.set_corner_radius_all(6)
+		if state.ends_with("pressed"):
+			style.set_border_width_all(4)
+			style.border_color = ThemeStore.color("game.selection", Color8(255, 230, 0))
+		button.add_theme_stylebox_override(state, style)
+
+	var box := VBoxContainer.new()
+	box.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 4)
+	box.add_theme_constant_override("separation", 0)
+	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	button.add_child(box)
+	box.add_child(_card_label(character_name))
+	var portrait := TextureRect.new()
+	portrait.texture = image
+	portrait.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	portrait.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	portrait.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	box.add_child(portrait)
+	box.add_child(_card_label("%d - Coût %s" % [number,
+			str(snappedf(character["cout"], 0.1)).trim_suffix(".0")]))
+	button.pressed.connect(_select.bind(character_name))
+	return button
+
+
+func _card_label(text: String) -> Label:
+	var label := Label.new()
+	label.text = text
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	label.clip_text = true
+	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	label.add_theme_color_override("font_color", _text_color)
+	label.add_theme_font_size_override("font_size", maxi(_text_size - 4, 10))
+	return label
+
+
+func _identity_label() -> Label:
+	var label := Label.new()
+	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	label.clip_text = true
+	_style_label(label)
+	return label
+
+
+# PC : P montre ou masque la portée, 1 à 6 choisissent un personnage.
+func _unhandled_key_input(event: InputEvent) -> void:
+	if not (visible and _playing and event.pressed and not event.echo):
+		return
+	if event.keycode == KEY_P:
+		_range_button.button_pressed = not _range_button.button_pressed
+	elif event.keycode >= KEY_1 and event.keycode <= KEY_6:
+		var index: int = event.keycode - KEY_1
+		if index < _buttons.size():
+			var character_name: String = _buttons.keys()[index]
+			_buttons[character_name].button_pressed = not _buttons[character_name].button_pressed
+			_select(character_name)
 
 
 func add_snapshot(tick: int, snapshot: Dictionary) -> void:
@@ -354,6 +453,8 @@ func _select(character_name: String) -> void:
 	for other in _buttons:
 		_buttons[other].set_pressed_no_signal(other == _selected)
 	_board.show_zone = _selected != ""
+	_traits.text = "" if _selected == "" else "%s : fort contre %s, faible contre %s" % [
+			_selected, _catalog[_selected]["fort_contre"], _catalog[_selected]["faible_contre"]]
 
 
 func _on_terrain_clicked(position_terrain: Vector2) -> void:
