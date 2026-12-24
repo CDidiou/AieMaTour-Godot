@@ -61,11 +61,15 @@ Avec ce serveur de référence, le client lit donc une valeur par défaut de -1 
 
 **Recommandation :** aligner le contrôle sur les champs réellement négociés par VP1.0. Ne pas introduire un champ de version de contrat uniquement côté client. Si une version de schéma doit être négociée, faire évoluer explicitement le protocole et le serveur, avec un test de compatibilité dédié.
 
-### Catalogue : éviter une seconde source de vérité
+### Catalogue : distinguer contenu embarqué et références de compte
 
-Le catalogue détaillé existe dans le parcours de partie via les données transmises par le serveur, mais il n'est pas consultable depuis le menu.
+Le catalogue consultable depuis le menu est absent, mais les ressources du jeu (portraits, images, thèmes, polices et sons) sont embarquées dans le client Godot. Ce choix est explicite dans les décisions V4 : une évolution du contenu graphique — nouveau thème, nouvelle illustration ou nouveau personnage — est livrée avec une nouvelle version du client. Il ne faut donc pas concevoir le catalogue comme un contenu téléchargé dynamiquement ni comme une ressource fournie par le serveur de parties.
 
-**Recommandation :** créer un écran Catalogue accessible hors connexion et alimenté par une source de données partagée/versionnée avec le serveur. Éviter de recopier manuellement les coûts et caractéristiques dans GDScript : une divergence entre le catalogue affiché et les règles serveur serait une erreur fonctionnelle. Le catalogue devrait présenter portrait, coût, points de vie, dégâts, vitesse, portée et description/particularités, selon les attributs réellement définis par le moteur.
+Le dépôt Python fournit déjà un catalogue de référence et le serveur de parties transmet les données utiles au démarrage d'une partie. Cela relève du contrat de simulation et du déroulement du match ; ce serveur n'est pas le service de comptes ni le référentiel des identités persistantes.
+
+La V7 est décrite dans la roadmap comme une évolution ultérieure : comptes, profils, statistiques persistantes et serveur de joueurs (identité et API REST, avec ressources distantes éventuelles). Elle n'est pas engagée et ses contrats ne sont pas définis. Les contrôles de références de cartes associés aux joueurs devront être conçus dans ce cadre, avec le serveur de joueurs, et non ajoutés au serveur de parties actuel.
+
+**Recommandation :** pour la parité V4, réaliser un écran Catalogue local, alimenté par les données et ressources embarquées dans le client. Garder des identifiants stables pour les personnages/cartes et une version explicite du catalogue embarqué. Au moment de concevoir V7, définir avec le serveur de joueurs les vérifications de références (identifiants connus, compatibilité de version et règles liées au profil/compte, selon le besoin produit). Le serveur de parties continuera à valider les règles d'une partie à partir de son propre contrat ; il ne doit pas devenir un serveur de comptes ou de distribution de thèmes.
 
 ### Layout : risque de lisibilité et d'espace disponible
 
@@ -94,7 +98,7 @@ Le chargeur vérifie les chemins et les six images de personnages requises. Les 
 ## 4. Recommandations priorisées
 
 1. **P0 — Fiabiliser le handshake VP1.0.** Corriger la lecture de `version_contrat` pour qu'elle corresponde au message réellement émis par V3.0, puis ajouter un test de contrat sur le vrai `welcome`. C'est une correction ciblée qui évite les faux avertissements.
-2. **P1 — Livrer le catalogue du menu.** Réutiliser les données de référence du moteur, rendre le catalogue consultable hors connexion et activer le bouton Cartes. C'est le manque fonctionnel le plus évident par rapport au client historique.
+2. **P1 — Livrer le catalogue local du client.** Présenter les cartes à partir des données et ressources embarquées, sans dépendance au serveur de parties ni téléchargement de thèmes. C'est le manque fonctionnel le plus évident par rapport au client historique. Préserver des identifiants stables pour préparer les contrôles de références qui relèveront du serveur de joueurs en V7.
 3. **P1 — Fermer la validation du duel.** Exécuter un parcours avec deux instances clientes : création, découverte, jonction, préparation, noms, réactions, départ d'un joueur, rejeu et coupure/reprise. Ne pas assimiler la présence des écrans à une validation du mode.
 4. **P1 — Faire une recette ergonomique multi-résolution.** Vérifier portrait/paysage, disposition des cartes, portées avec P, noms des deux camps, zones tactiles et dialogues. Corriger les débordements avant d'ajouter des effets visuels.
 5. **P2 — Renforcer les tests de robustesse.** Couvrir les erreurs de protocole, les codes de fermeture, les jetons expirés, les snapshots incohérents et les ressources de thème manquantes.
@@ -104,11 +108,11 @@ Le chargeur vérifie les chemins et les six images de personnages requises. Les 
 ## 5. Critère de sortie du démonstrateur
 
 Le démonstrateur V4.0 pourra être considéré comme suffisamment cohérent pour une première validation utilisateur lorsque :
-- le catalogue est accessible depuis le menu et correspond aux règles serveur ;
+- le catalogue local est accessible depuis le menu et présente les données embarquées cohérentes avec la version du client ;
 - une partie solo se déroule avec les paramètres normaux jusqu'à ses trois issues possibles ;
 - deux clients terminent un duel complet, y compris rejeu et départ d'un joueur ;
 - les thèmes, commandes et informations de joueurs sont vérifiés sur les formats d'écran retenus ;
 - un APK debug fonctionne sur un appareil Android ;
 - la CI conserve les tests de contrat, solo, reconnexion et issues de partie.
 
-**Conclusion :** le socle technique solo est crédible et déjà testé en intégration. Le prochain effort ne devrait pas être une accumulation de fonctionnalités secondaires : il doit réduire les écarts entre l'expérience historique et Godot, sécuriser le contrat réseau, rendre le catalogue accessible et démontrer le duel et Android dans des conditions réelles.
+**Conclusion :** le socle technique solo est crédible et déjà testé en intégration. Le prochain effort ne devrait pas être une accumulation de fonctionnalités secondaires : il doit réduire les écarts entre l'expérience historique et Godot, sécuriser le contrat réseau, rendre le catalogue embarqué accessible et démontrer le duel et Android dans des conditions réelles. La future vérification des références liées aux joueurs appartient à la V7 et au serveur de joueurs, pas au serveur de parties.
