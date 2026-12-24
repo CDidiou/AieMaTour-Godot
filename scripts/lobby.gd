@@ -36,6 +36,9 @@ func _ready() -> void:
 	game.abandon_requested.connect(func(): api_client.send("abandonner", {}, _partie_id))
 	game.replay_requested.connect(_on_replay_requested)
 	game.leave_requested.connect(_on_leave_requested)
+	game.reaction_requested.connect(func(emoji: String):
+		api_client.send("reaction", {"reaction": emoji}, _partie_id))
+	game.reactions_enabled = mode == "duel"
 
 	room = DuelRoom.new()
 	room.hide()
@@ -168,6 +171,10 @@ func _on_message(message: Dictionary) -> void:
 			DisplayServer.screen_set_keep_on(true)
 		"snapshot":
 			game.add_snapshot(int(message["tick"]), payload)
+		"game_event":
+			if payload["event_type"] == "reaction":
+				var data: Dictionary = payload["data"]
+				game.show_reaction(str(data.get("reaction", "")))
 		"action_result":
 			if payload.get("status") == "rejected":
 				game.show_refusal(payload.get("reason", ""))

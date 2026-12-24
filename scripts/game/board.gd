@@ -8,6 +8,13 @@ const CONTRACT_PATH := "res://contracts/constantes.json"
 const DELAY_TICKS := 2.0
 const MAX_DRIFT := 3.0
 const MAX_GAP := 4
+const EFFECT_TIME := 2.5
+const EFFECT_SIZE := 40.0
+const EFFECT_MARGIN := 36.0
+const EFFECT_TRAVEL := 150.0
+const EFFECT_SPACING := 64.0
+const EFFECT_OPAQUE := 0.6 # part de la durée avant de s'estomper
+const EFFECT_FALLBACKS := {"😂": "RIRE", "😡": "GRR"}
 const COLORS := {
 	"Golem": Color8(140, 140, 150),
 	"Ninja": Color8(60, 60, 80),
@@ -34,6 +41,9 @@ var _time := 0.0
 var _characters := {}
 var _tower: Texture2D
 var _terrain: Texture2D
+var _reactions := {}
+var _effects: Array[Dictionary] = []
+var _effect_count := 0
 
 
 func _ready() -> void:
@@ -42,6 +52,7 @@ func _ready() -> void:
 	_characters = Assets.characters()
 	_tower = Assets.tower()
 	_terrain = Assets.terrain()
+	_reactions = Assets.reactions()
 	var data = JSON.parse_string(FileAccess.get_file_as_string(CONTRACT_PATH))
 	if data is Dictionary:
 		var terrain: Dictionary = data["terrain"]
@@ -56,6 +67,7 @@ func _ready() -> void:
 
 func clear() -> void:
 	_snapshots.clear()
+	_effects.clear()
 	_time = 0.0
 	queue_redraw()
 
@@ -74,7 +86,26 @@ func add_snapshot(tick: int, snapshot: Dictionary) -> void:
 		_snapshots.pop_front()
 
 
+# Plusieurs effets peuvent coexister ; la colonne évite qu'ils se superposent.
+func add_reaction(emoji: String, mine: bool) -> void:
+	if not _reactions.has(emoji):
+		return
+	_effects.append({"emoji": emoji, "mine": mine, "age": 0.0, "column": _effect_count % 3})
+	_effect_count += 1
+	queue_redraw()
+
+
+func _age_effects(delta: float) -> void:
+	if _effects.is_empty():
+		return
+	for effect in _effects:
+		effect["age"] += delta
+	_effects = _effects.filter(func(effect): return effect["age"] < EFFECT_TIME)
+	queue_redraw()
+
+
 func _process(delta: float) -> void:
+	_age_effects(delta)
 	if _snapshots.is_empty():
 		return
 	var latest: float = _snapshots[-1][0]
@@ -189,6 +220,8 @@ func _draw() -> void:
 		var end := Vector2(shot["arrivee"][0], shot["arrivee"][1])
 		draw_line(_turn(start), _turn(end), _side_color(shot["camp"]), 3)
 
+	_draw_effects()
+
 
 # La portée des tours ne déborde pas du terrain.
 func _draw_range(center: Vector2, color: Color) -> void:
@@ -205,6 +238,26 @@ func _draw_image(texture: Texture2D, center: Vector2, side: float, tint := Color
 	var image_size := texture.get_size()
 	var drawn := image_size * (side / maxf(image_size.x, image_size.y))
 	draw_texture_rect(texture, Rect2(center - drawn / 2, drawn), false, tint)
+
+
+# Mon emoji monte depuis le bas, celui de l'adversaire descend depuis le haut.
+# Repère de l'écran : aucune rotation, chaque joueur voit son propre point de vue.
+func _draw_effects() -> void:
+	for effect in _effects:
+		var progress: float = effect["age"] / EFFECT_TIME
+		var distance := EFFECT_TRAVEL * (1.0 - pow(1.0 - progress, 2)) # ralentit
+		var center := Vector2(_width / 2 + (effect["column"] - 1) * EFFECT_SPACING,
+				_height - EFFECT_MARGIN - distance if effect["mine"] else EFFECT_MARGIN + distance)
+		var opacity := 1.0
+		if progress > EFFECT_OPAQUE:
+			opacity = 1.0 - (progress - EFFECT_OPAQUE) / (1.0 - EFFECT_OPAQUE)
+		var texture: Texture2D = _reactions[effect["emoji"]]
+		if texture != null:
+			_draw_image(texture, center, EFFECT_SIZE, Color(1, 1, 1, opacity))
+		else:
+			draw_string(get_theme_default_font(), center - Vector2(30, -8),
+					EFFECT_FALLBACKS.get(effect["emoji"], "?"), HORIZONTAL_ALIGNMENT_CENTER,
+					60, 22, Color(1, 1, 1, opacity))
 
 
 func _side_color(side: String) -> Color:

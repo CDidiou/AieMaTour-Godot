@@ -6,9 +6,13 @@ signal deploy_requested(personnage: String, position_terrain: Vector2)
 signal abandon_requested()
 signal replay_requested()
 signal leave_requested()
+signal reaction_requested(emoji: String)
 
 const Board := preload("res://scripts/game/board.gd")
 const Assets := preload("res://scripts/game/assets.gd")
+const REACTION_DELAY := 1.0 # le serveur n'en relaie qu'une par seconde
+# Texte de repli si une image manque : la police ne dessine pas forcément les emoji.
+const FALLBACKS := {"😂": "RIRE", "😡": "GRR"}
 const REASONS := {
 	"energie_insuffisante": "Pas assez d'énergie",
 	"position_invalide": "Hors de la zone de pose",
@@ -34,6 +38,12 @@ var _end_panel: Control
 var _end_title: Label
 var _replay: Button
 var _confirm: ConfirmationDialog
+var reactions_enabled := false # duel seulement : en solo, rien n'est transmis
+
+var _reaction_row: HBoxContainer
+var _reaction_buttons: Array[Button] = []
+var _reaction_images := {}
+var _reaction_left := 0.0
 
 
 func _ready() -> void:
@@ -77,6 +87,23 @@ func _ready() -> void:
 	_cards.columns = 3
 	panel.add_child(_cards)
 
+	_reaction_images = Assets.reactions()
+	_reaction_row = HBoxContainer.new()
+	panel.add_child(_reaction_row)
+	for emoji in _reaction_images:
+		var reaction := Button.new()
+		reaction.custom_minimum_size = Vector2(0, 52)
+		reaction.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		if _reaction_images[emoji] != null:
+			reaction.icon = _reaction_images[emoji]
+			reaction.expand_icon = true
+			reaction.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		else:
+			reaction.text = FALLBACKS.get(emoji, emoji)
+		reaction.pressed.connect(_send_reaction.bind(emoji))
+		_reaction_row.add_child(reaction)
+		_reaction_buttons.append(reaction)
+
 	var quit := Button.new()
 	quit.text = "Abandonner"
 	quit.custom_minimum_size = Vector2(0, 44)
@@ -93,6 +120,28 @@ func _ready() -> void:
 	_build_end_panel()
 	resized.connect(_adapt)
 	_adapt()
+
+
+func show_reaction(emoji: String) -> void:
+	_board.add_reaction(emoji, false)
+
+
+func _send_reaction(emoji: String) -> void:
+	if not _playing or _reaction_left > 0.0:
+		return
+	_reaction_left = REACTION_DELAY
+	for button in _reaction_buttons:
+		button.disabled = true
+	_board.add_reaction(emoji, true) # le serveur ne la renvoie qu'à l'adversaire
+	reaction_requested.emit(emoji)
+
+
+func _update_reactions(delta: float) -> void:
+	if _reaction_left > 0.0:
+		_reaction_left -= delta
+		if _reaction_left <= 0.0:
+			for button in _reaction_buttons:
+				button.disabled = false
 
 
 func _build_end_panel() -> void:
@@ -147,6 +196,7 @@ func start(debut_partie: Dictionary) -> void:
 	_playing = true
 	_since_snapshot = 0.0
 	_waiting = false
+	_reaction_row.visible = reactions_enabled
 	_message.text = "Choisissez un personnage, puis touchez votre moitié"
 	_end_panel.hide()
 	_confirm.hide()
@@ -191,6 +241,7 @@ func add_snapshot(tick: int, snapshot: Dictionary) -> void:
 
 # Le serveur suspend la partie quand un joueur décroche : plus aucun snapshot.
 func _process(delta: float) -> void:
+	_update_reactions(delta)
 	if not (visible and _playing):
 		return
 	_since_snapshot += delta

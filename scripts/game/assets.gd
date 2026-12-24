@@ -4,6 +4,7 @@ extends RefCounted
 
 const CONTRACT_PATH := "res://contracts/ressources.json"
 const CHARACTERS_DIR := "res://assets/characters/"
+const EMOJIS_DIR := "res://assets/emojis/"
 const TERRAIN_PATH := "res://assets/terrain/terrain.png"
 
 
@@ -23,6 +24,15 @@ static func characters() -> Dictionary:
 		var texture := _texture(CHARACTERS_DIR + names[character_name] + ".png")
 		if texture != null:
 			textures[character_name] = texture
+	return textures
+
+
+# Emoji du protocole -> texture (null si l'image manque).
+static func reactions() -> Dictionary:
+	var textures := {}
+	var emojis: Dictionary = table().get("reactions", {})
+	for emoji in emojis:
+		textures[emoji] = _texture(EMOJIS_DIR + emojis[emoji] + ".png")
 	return textures
 
 

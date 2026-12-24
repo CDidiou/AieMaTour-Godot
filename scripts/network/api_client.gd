@@ -25,6 +25,7 @@ const REQUIRED := {
 	"snapshot": {"soldats": TYPE_ARRAY, "tours": TYPE_ARRAY, "tirs": TYPE_ARRAY,
 			"energie": TYPE_FLOAT, "energie_max": TYPE_FLOAT},
 	"action_result": {"status": TYPE_STRING},
+	"game_event": {"event_type": TYPE_STRING, "data": TYPE_DICTIONARY},
 }
 const PING_DELAY := 2.0
 const SILENCE_MAX := 7.0 # sans même un « pong », la liaison est morte
