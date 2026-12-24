@@ -4,6 +4,7 @@ extends Control
 signal terrain_clicked(position_terrain: Vector2)
 
 const Assets := preload("res://scripts/game/assets.gd")
+const ThemeStore := preload("res://scripts/theme_store.gd")
 const CONTRACT_PATH := "res://contracts/constantes.json"
 const DELAY_TICKS := 2.0
 const MAX_DRIFT := 3.0
@@ -23,8 +24,6 @@ const COLORS := {
 	"Pirate": Color8(150, 90, 50),
 	"Mage": Color8(150, 80, 200),
 }
-const MINE := Color8(60, 130, 255)
-const ENEMY := Color8(230, 70, 70)
 
 var camp := "A"
 var tower_range := 0.0
@@ -44,6 +43,13 @@ var _terrain: Texture2D
 var _reactions := {}
 var _effects: Array[Dictionary] = []
 var _effect_count := 0
+# Couleurs du thème ; les camps gardent leur couleur quel que soit le joueur.
+var _side_colors := {}
+var _grass: Color
+var _water: Color
+var _neutral: Color
+var _range_alpha := 0.0
+var _outline_alpha := 0.0
 
 
 func _ready() -> void:
@@ -53,6 +59,15 @@ func _ready() -> void:
 	_tower = Assets.tower()
 	_terrain = Assets.terrain()
 	_reactions = Assets.reactions()
+	_side_colors = {
+		"A": ThemeStore.color("game.terrain.camp_a", Color8(50, 110, 230)),
+		"B": ThemeStore.color("game.terrain.camp_b", Color8(220, 60, 60)),
+	}
+	_grass = ThemeStore.color("game.terrain.terrain", Color8(90, 160, 80))
+	_water = ThemeStore.color("game.terrain.riviere", Color8(70, 150, 210))
+	_neutral = ThemeStore.color("game.terrain.neutre", Color8(80, 80, 80))
+	_range_alpha = ThemeStore.number("game.effets.portee_alpha", 45) / 255.0
+	_outline_alpha = ThemeStore.number("game.effets.contour_portee_alpha", 120) / 255.0
 	var data = JSON.parse_string(FileAccess.get_file_as_string(CONTRACT_PATH))
 	if data is Dictionary:
 		var terrain: Dictionary = data["terrain"]
@@ -155,8 +170,9 @@ func _draw() -> void:
 		draw_texture_rect(_terrain, Rect2(0, 0, _width, _height), false)
 		draw_set_transform(_origin(), 0.0, Vector2(factor, factor))
 	else:
-		draw_rect(Rect2(0, 0, _width, _height), Color8(90, 160, 80))
-		draw_rect(Rect2(0, _river_min, _width, _river_max - _river_min), Color8(70, 150, 210))
+		draw_rect(Rect2(0, 0, _width, _height), _grass)
+		# La rivière est au milieu : la rotation du camp B ne la déplace pas.
+		draw_rect(Rect2(0, _river_min, _width, _river_max - _river_min), _water)
 	if show_zone:
 		# Ma zone est toujours en bas de l'écran.
 		draw_rect(Rect2(0, _height / 2, _width, _height / 2), Color(1, 1, 1, 0.12))
@@ -182,9 +198,9 @@ func _draw() -> void:
 		var radius: float = tower["rayon"]
 		var color := _side_color(tower["camp"])
 		if tower["vivant"]:
-			_draw_range(center, Color(color, 0.08))
+			_draw_range(center, tower_range, color)
 		else:
-			color = Color8(80, 80, 80)
+			color = _neutral
 		if _tower != null:
 			draw_arc(center, radius + 4, 0, TAU, 48, color, 3)
 			_draw_image(_tower, center, radius * 2 + 8, Color.WHITE if tower["vivant"] else Color(0.4, 0.4, 0.4))
@@ -205,6 +221,7 @@ func _draw() -> void:
 		var center := _turn(position_now)
 		var radius: float = soldier["rayon"]
 		var side := _side_color(soldier["camp"])
+		_draw_range(center, soldier.get("portee", 0.0), side)
 		draw_circle(center, radius + 3, side)
 		if _characters.has(soldier["nom"]):
 			_draw_image(_characters[soldier["nom"]], center, radius * 2 + 4)
@@ -223,14 +240,18 @@ func _draw() -> void:
 	_draw_effects()
 
 
-# La portée des tours ne déborde pas du terrain.
-func _draw_range(center: Vector2, color: Color) -> void:
+# La portée ne déborde pas du terrain.
+func _draw_range(center: Vector2, reach: float, color: Color) -> void:
+	if reach <= 0.0:
+		return
 	var circle := PackedVector2Array()
 	for i in 48:
-		circle.append(center + Vector2.from_angle(TAU * i / 48) * tower_range)
+		circle.append(center + Vector2.from_angle(TAU * i / 48) * reach)
 	var terrain := PackedVector2Array([Vector2.ZERO, Vector2(_width, 0), Vector2(_width, _height), Vector2(0, _height)])
 	for polygon in Geometry2D.intersect_polygons(circle, terrain):
-		draw_colored_polygon(polygon, color)
+		draw_colored_polygon(polygon, Color(color, _range_alpha))
+		polygon.append(polygon[0])
+		draw_polyline(polygon, Color(color, _outline_alpha), 2)
 
 
 # Image centrée, inscrite dans un carré de `side` sans être déformée.
@@ -261,7 +282,7 @@ func _draw_effects() -> void:
 
 
 func _side_color(side: String) -> Color:
-	return MINE if side == camp else ENEMY
+	return _side_colors.get(side, Color.WHITE)
 
 
 func _life_bar(top_center: Vector2, width: float, entity: Dictionary, color: Color) -> void:

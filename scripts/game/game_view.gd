@@ -10,6 +10,7 @@ signal reaction_requested(emoji: String)
 
 const Board := preload("res://scripts/game/board.gd")
 const Assets := preload("res://scripts/game/assets.gd")
+const ThemeStore := preload("res://scripts/theme_store.gd")
 const REACTION_DELAY := 1.0 # le serveur n'en relaie qu'une par seconde
 # Texte de repli si une image manque : la police ne dessine pas forcément les emoji.
 const FALLBACKS := {"😂": "RIRE", "😡": "GRR"}
@@ -45,12 +46,28 @@ var _reaction_buttons: Array[Button] = []
 var _reaction_images := {}
 var _reaction_left := 0.0
 
+var _text_color: Color
+var _text_size := 16
+var _music: AudioStreamPlayer
+var _jingle: AudioStreamPlayer
+
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
+	_text_color = ThemeStore.color("game.hud.texte", Color.WHITE)
+	_text_size = ThemeStore.number("game.hud.taille_police", 16)
+	_music = AudioStreamPlayer.new()
+	add_child(_music)
+	_jingle = AudioStreamPlayer.new()
+	add_child(_jingle)
+	visibility_changed.connect(func():
+		if not visible:
+			_music.stop()
+			_jingle.stop())
+
 	var background := ColorRect.new()
-	background.color = Color(0.09, 0.141, 0.227)
+	background.color = ThemeStore.color("game.hud.surface", Color(0.09, 0.141, 0.227))
 	background.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(background)
 
@@ -73,14 +90,20 @@ func _ready() -> void:
 	_message.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_message.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_message.custom_minimum_size = Vector2(0, 48)
+	_style_label(_message)
 	panel.add_child(_message)
 
 	_energy_label = Label.new()
+	_style_label(_energy_label)
 	panel.add_child(_energy_label)
 	_energy_bar = ProgressBar.new()
 	_energy_bar.show_percentage = false
 	_energy_bar.custom_minimum_size = Vector2(0, 14)
 	_energy_bar.step = 0.01
+	var fill := StyleBoxFlat.new()
+	fill.bg_color = ThemeStore.color("game.hud.energie", Color8(200, 70, 210))
+	fill.set_corner_radius_all(4)
+	_energy_bar.add_theme_stylebox_override("fill", fill)
 	panel.add_child(_energy_bar)
 
 	_cards = GridContainer.new()
@@ -197,7 +220,8 @@ func start(debut_partie: Dictionary) -> void:
 	_since_snapshot = 0.0
 	_waiting = false
 	_reaction_row.visible = reactions_enabled
-	_message.text = "Choisissez un personnage, puis touchez votre moitié"
+	show_message("Choisissez un personnage, puis touchez votre moitié")
+	_play_music()
 	_end_panel.hide()
 	_confirm.hide()
 
@@ -218,6 +242,15 @@ func start(debut_partie: Dictionary) -> void:
 			button.expand_icon = true
 			button.add_theme_constant_override("icon_max_width", 40)
 		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		button.add_theme_font_size_override("font_size", _text_size)
+		var chosen := StyleBoxFlat.new()
+		chosen.bg_color = Color(1, 1, 1, 0.12)
+		chosen.set_border_width_all(4)
+		chosen.border_color = ThemeStore.color("game.selection", Color8(255, 230, 0))
+		chosen.set_corner_radius_all(6)
+		chosen.set_content_margin_all(4)
+		button.add_theme_stylebox_override("pressed", chosen)
+		button.add_theme_stylebox_override("hover_pressed", chosen)
 		button.pressed.connect(_select.bind(character_name))
 		_cards.add_child(button)
 		_buttons[character_name] = button
@@ -266,8 +299,19 @@ func go_back() -> void:
 		leave_requested.emit()
 
 
-func finish(title: String, can_replay := true) -> void:
+# outcome : "victoire", "defaite", "egalite", ou vide si le résultat n'est pas connu.
+func finish(title: String, can_replay := true, outcome := "") -> void:
 	_playing = false
+	_music.stop()
+	_end_title.remove_theme_color_override("font_color")
+	if outcome != "":
+		_end_title.add_theme_color_override("font_color",
+				ThemeStore.color("game.resultats." + outcome, Color.WHITE))
+	if outcome in ["victoire", "defaite"]:
+		_jingle.stream = ThemeStore.sound(outcome)
+		if _jingle.stream != null:
+			_jingle.play()
+	ThemeStore.apply_title(_end_title)
 	_board.show_zone = false
 	_confirm.hide()
 	_end_title.text = title
@@ -280,11 +324,29 @@ func allow_replay() -> void:
 
 
 func show_message(text: String) -> void:
+	_message.add_theme_color_override("font_color", _text_color)
 	_message.text = text
 
 
 func show_refusal(reason: String) -> void:
-	_message.text = REASONS.get(reason, reason)
+	show_message(REASONS.get(reason, reason))
+	_message.add_theme_color_override("font_color",
+			ThemeStore.color("game.resultats.defaite", Color8(255, 115, 115)))
+
+
+func _style_label(label: Label) -> void:
+	label.add_theme_color_override("font_color", _text_color)
+	label.add_theme_font_size_override("font_size", _text_size)
+
+
+func _play_music() -> void:
+	var stream := ThemeStore.sound("musique_jeu")
+	if stream == null:
+		return
+	if stream is AudioStreamOggVorbis or stream is AudioStreamMP3:
+		stream.loop = true
+	_music.stream = stream
+	_music.play()
 
 
 func _select(character_name: String) -> void:

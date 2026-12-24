@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://cbn4pxrnef5cy"
-path="res://.godot/imported/archer.png-7d96647907759fe0a5b646cd862b7816.ctex"
+uid="uid://5dx8pep2ctpy"
+path="res://.godot/imported/terrain.png-0d7d8595a5fbfbb60758c52e6d7b5381.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/characters/archer.png"
-dest_files=["res://.godot/imported/archer.png-7d96647907759fe0a5b646cd862b7816.ctex"]
+source_file="res://resources/images/decors/terrain.png"
+dest_files=["res://.godot/imported/terrain.png-0d7d8595a5fbfbb60758c52e6d7b5381.ctex"]
 
 [params]
 

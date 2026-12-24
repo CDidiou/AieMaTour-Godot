@@ -1,11 +1,9 @@
 extends RefCounted
-# Images embarquées, rangées sous l'identifiant de contracts/ressources.json.
+# Images du thème courant, rangées sous l'identifiant de contracts/ressources.json.
 # Une image absente vaut null : le dessin par défaut est alors utilisé.
 
+const ThemeStore := preload("res://scripts/theme_store.gd")
 const CONTRACT_PATH := "res://contracts/ressources.json"
-const CHARACTERS_DIR := "res://assets/characters/"
-const EMOJIS_DIR := "res://assets/emojis/"
-const TERRAIN_PATH := "res://assets/terrain/terrain.png"
 
 
 static func table() -> Dictionary:
@@ -21,7 +19,7 @@ static func characters() -> Dictionary:
 	var textures := {}
 	var names: Dictionary = table().get("personnages", {})
 	for character_name in names:
-		var texture := _texture(CHARACTERS_DIR + names[character_name] + ".png")
+		var texture := ThemeStore.texture(names[character_name])
 		if texture != null:
 			textures[character_name] = texture
 	return textures
@@ -32,17 +30,14 @@ static func reactions() -> Dictionary:
 	var textures := {}
 	var emojis: Dictionary = table().get("reactions", {})
 	for emoji in emojis:
-		textures[emoji] = _texture(EMOJIS_DIR + emojis[emoji] + ".png")
+		textures[emoji] = ThemeStore.texture(emojis[emoji])
 	return textures
 
 
 static func tower() -> Texture2D:
-	return _texture(CHARACTERS_DIR + str(table().get("tour", "tour")) + ".png")
+	return ThemeStore.texture(str(table().get("tour", "tour")))
 
 
+# Facultative : sans elle, le terrain est dessiné avec les couleurs du thème.
 static func terrain() -> Texture2D:
-	return _texture(TERRAIN_PATH)
-
-
-static func _texture(path: String) -> Texture2D:
-	return load(path) if ResourceLoader.exists(path) else null
+	return ThemeStore.texture("terrain")

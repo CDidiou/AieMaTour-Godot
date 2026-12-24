@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://bvixvafc0bwsd"
-path="res://.godot/imported/emoji_grr.png-f09f2fa9c22d9aab9c8a2fc2c402d8a0.ctex"
+uid="uid://d2ck8gov830dw"
+path="res://.godot/imported/emoji_rire.png-d0efabde5146f474a55e20090017eead.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/emojis/emoji_grr.png"
-dest_files=["res://.godot/imported/emoji_grr.png-f09f2fa9c22d9aab9c8a2fc2c402d8a0.ctex"]
+source_file="res://resources/images/interface/emoji_rire.png"
+dest_files=["res://.godot/imported/emoji_rire.png-d0efabde5146f474a55e20090017eead.ctex"]
 
 [params]
 

@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://c1vl0oaa0joxn"
-path="res://.godot/imported/mage.png-7f51b85e774519aabbd61b2e4edbd204.ctex"
+uid="uid://du77qwv7l0bdb"
+path="res://.godot/imported/sprite_tour.png-04fe4e7f17ef1638d0945a6cf0157146.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/characters/mage.png"
-dest_files=["res://.godot/imported/mage.png-7f51b85e774519aabbd61b2e4edbd204.ctex"]
+source_file="res://resources/images/decors/sprite_tour.png"
+dest_files=["res://.godot/imported/sprite_tour.png-04fe4e7f17ef1638d0945a6cf0157146.ctex"]
 
 [params]
 

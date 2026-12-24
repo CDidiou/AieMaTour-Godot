@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://cjlds02u6ahlc"
-path="res://.godot/imported/terrain.png-583e20600b7d72da2ea75248c8392bed.ctex"
+uid="uid://dq8dvorprdi1c"
+path="res://.godot/imported/golem.png-4aca3603a7a3d4009f74fc967913eaf8.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/terrain/terrain.png"
-dest_files=["res://.godot/imported/terrain.png-583e20600b7d72da2ea75248c8392bed.ctex"]
+source_file="res://resources/images/personnages/golem.png"
+dest_files=["res://.godot/imported/golem.png-4aca3603a7a3d4009f74fc967913eaf8.ctex"]
 
 [params]
 

@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://5l4xjxb111su"
-path="res://.godot/imported/tour.png-c2b1c250f2bef5e0e6795e33db1b3891.ctex"
+uid="uid://dob3bxyio8yge"
+path="res://.godot/imported/ninja.png-0d17379a8de42fd2635ca7ba3f95edf7.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/characters/tour.png"
-dest_files=["res://.godot/imported/tour.png-c2b1c250f2bef5e0e6795e33db1b3891.ctex"]
+source_file="res://resources/images/personnages/ninja.png"
+dest_files=["res://.godot/imported/ninja.png-0d17379a8de42fd2635ca7ba3f95edf7.ctex"]
 
 [params]
 

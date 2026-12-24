@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://dsc5pcavcylb2"
-path="res://.godot/imported/dragon.png-c53b85f304cfc0a38fc96123bdfed909.ctex"
+uid="uid://hcdkww6mdau7"
+path="res://.godot/imported/dragon.png-54ed9f1c3c3e632bc34f14d4dca1a7ff.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/characters/dragon.png"
-dest_files=["res://.godot/imported/dragon.png-c53b85f304cfc0a38fc96123bdfed909.ctex"]
+source_file="res://resources/images/personnages/dragon.png"
+dest_files=["res://.godot/imported/dragon.png-54ed9f1c3c3e632bc34f14d4dca1a7ff.ctex"]
 
 [params]
 

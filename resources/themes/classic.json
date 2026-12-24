@@ -1,0 +1,66 @@
+{
+  "nom": {
+    "valeur": "Classique",
+    "description": "Thème original AieMaTour"
+  },
+  "general": {
+    "fond": "#FFFFFF",
+    "texte": "#141414",
+    "texte_secondaire": "#505050"
+  },
+  "polices": {
+    "normale": "polices/Arimo-Regular.ttf",
+    "titre": "polices/Carlito-Regular.ttf"
+  },
+  "images": {
+    "golem": "images/personnages/golem.png",
+    "ninja": "images/personnages/ninja.png",
+    "archer": "images/personnages/archer.png",
+    "dragon": "images/personnages/dragon.png",
+    "pirate": "images/personnages/pirate.png",
+    "mage": "images/personnages/mage.png",
+    "tour": "images/decors/sprite_tour.png",
+    "menu": "images/interface/img_menu2.png",
+    "emoji_rire": "images/interface/emoji_rire.png",
+    "emoji_grr": "images/interface/emoji_grr.png",
+    "terrain": "images/decors/terrain.png"
+  },
+  "sons": {
+	  "victoire": "sounds/effects/victory.wav"
+  },
+  "menu": {
+    "fond": "#5AA050",
+    "surface": "#282837",
+    "accent": "#C846D2",
+    "primaire": "#DC3C3C",
+    "secondaire": "#326EE6",
+    "texte": "#FFFFFF",
+    "afficher_image": true,
+    "taille_titre": 26
+  },
+  "game": {
+    "selection": "#FFE600",
+    "terrain": {
+      "terrain": "#5AA050",
+      "riviere": "#4696D2",
+      "camp_a": "#326EE6",
+      "camp_b": "#DC3C3C",
+      "neutre": "#505050"
+    },
+    "hud": {
+      "surface": "#282837",
+      "energie": "#C846D2",
+      "texte": "#FFFFFF",
+      "taille_police": 16
+    },
+    "resultats": {
+      "victoire": "#64EB82",
+      "defaite": "#FF7373",
+      "egalite": "#DCDCDC"
+    },
+    "effets": {
+      "portee_alpha": 45,
+      "contour_portee_alpha": 120
+    }
+  }
+}

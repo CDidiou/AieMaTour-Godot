@@ -1,6 +1,8 @@
 extends Control
 # Salons du duel : liste, puis attente de l'adversaire. Le parent parle au serveur.
 
+const ThemeStore := preload("res://scripts/theme_store.gd")
+
 signal create_requested()
 signal join_requested(salon_id: String)
 signal ready_requested()
@@ -30,6 +32,7 @@ func _ready() -> void:
 	add_child(column)
 
 	_title = _label(36)
+	ThemeStore.apply_title(_title)
 	column.add_child(_title)
 	_message = _label(20)
 	column.add_child(_message)

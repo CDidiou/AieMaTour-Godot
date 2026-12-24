@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://2xfhk1g10biy"
-path="res://.godot/imported/pirate.png-68b667135915559f34c83497c76fd074.ctex"
+uid="uid://daopx5xkl3osh"
+path="res://.godot/imported/mage.png-0195fc3eb48f36f1c65cdf6b0d987302.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/characters/pirate.png"
-dest_files=["res://.godot/imported/pirate.png-68b667135915559f34c83497c76fd074.ctex"]
+source_file="res://resources/images/personnages/mage.png"
+dest_files=["res://.godot/imported/mage.png-0195fc3eb48f36f1c65cdf6b0d987302.ctex"]
 
 [params]
 

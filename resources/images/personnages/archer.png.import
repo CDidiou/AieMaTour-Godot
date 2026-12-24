@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://dsd7rs5lgyf8s"
-path="res://.godot/imported/ninja.png-2d88cce3917d5adccc097f4bc4bf1d57.ctex"
+uid="uid://cuk1h51ch7m5f"
+path="res://.godot/imported/archer.png-dd0f7d45dc6bb526aa60faff57cf05f4.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/characters/ninja.png"
-dest_files=["res://.godot/imported/ninja.png-2d88cce3917d5adccc097f4bc4bf1d57.ctex"]
+source_file="res://resources/images/personnages/archer.png"
+dest_files=["res://.godot/imported/archer.png-dd0f7d45dc6bb526aa60faff57cf05f4.ctex"]
 
 [params]
 

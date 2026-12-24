@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://bs1qvi30otm5l"
-path="res://.godot/imported/golem.png-b601f9f481a9039ec8ebb110931d056e.ctex"
+uid="uid://c4meo3ax30rh2"
+path="res://.godot/imported/pirate.png-cfcb4f1059127befd013b904eee629b4.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/characters/golem.png"
-dest_files=["res://.godot/imported/golem.png-b601f9f481a9039ec8ebb110931d056e.ctex"]
+source_file="res://resources/images/personnages/pirate.png"
+dest_files=["res://.godot/imported/pirate.png-cfcb4f1059127befd013b904eee629b4.ctex"]
 
 [params]
 

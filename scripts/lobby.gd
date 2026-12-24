@@ -3,6 +3,7 @@ extends Control
 
 const GameView := preload("res://scripts/game/game_view.gd")
 const DuelRoom := preload("res://scripts/duel_room.gd")
+const ThemeStore := preload("res://scripts/theme_store.gd")
 const PREFS_PATH := "user://client.cfg"
 const DIFFICULTIES := ["decouverte", "facile", "normal", "difficile", "expert"]
 const DIFFICULTY_LABELS := ["Découverte", "Facile", "Normal", "Difficile", "Expert"]
@@ -29,6 +30,8 @@ var _list_timer := 0.0
 
 
 func _ready() -> void:
+	ThemeStore.apply(get_window())
+	ThemeStore.apply_title($MenuPrincipal/Titre)
 	game = GameView.new()
 	game.hide()
 	add_child(game)
@@ -231,12 +234,13 @@ func _on_salon(salon: Dictionary) -> void:
 
 
 func _on_finished(payload: Dictionary) -> void:
-	var title := "ÉGALITÉ"
+	var outcome := "egalite"
 	if not payload.get("egalite", false):
-		title = "VICTOIRE !" if payload.get("vainqueur") == game.camp() else "DÉFAITE"
+		outcome = "victoire" if payload.get("vainqueur") == game.camp() else "defaite"
+	var title: String = {"victoire": "VICTOIRE !", "defaite": "DÉFAITE", "egalite": "ÉGALITÉ"}[outcome]
 	_partie_id = ""
 	api_client.expect_traffic = false
-	game.finish(title, false) # « Rejouer » s'active à la réception du salon
+	game.finish(title, false, outcome) # « Rejouer » s'active à la réception du salon
 
 
 func _on_replay_requested() -> void:
