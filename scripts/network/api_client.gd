@@ -230,7 +230,9 @@ func _handle_welcome(payload: Dictionary) -> void:
 		_fail("Version du protocole refusée")
 		return
 
-	if int(payload.get("version_contrat", -1)) != _get_local_contract_version():
+	# Champ facultatif : un serveur plus ancien ne l'annonce pas, on ne peut alors rien comparer.
+	var server_contract = payload.get("version_contrat")
+	if server_contract != null and int(server_contract) != _get_local_contract_version():
 		contract_warning = "ATTENTION : versions de contrat différentes"
 		status_changed.emit(contract_warning)
 

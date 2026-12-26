@@ -39,6 +39,7 @@ func _ready() -> void:
 
 	var scroll := ScrollContainer.new()
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	column.add_child(scroll)
 	_content = VBoxContainer.new()
 	_content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -64,7 +65,10 @@ func show_list(salons: Array) -> void:
 	for salon in salons:
 		if salon.get("mode") != "duel" or salon["participants"].is_empty():
 			continue
-		var join := _button("Rejoindre %s (%s)" % [salon["participants"][0]["pseudo"], salon["salon_id"]])
+		# Le code d'abord : c'est le pseudo qui est abrégé s'il est trop long.
+		var join := _button("Rejoindre %s : %s" % [salon["salon_id"], salon["participants"][0]["pseudo"]])
+		join.clip_text = true
+		join.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		join.pressed.connect(func(): join_requested.emit(salon["salon_id"]))
 		_content.add_child(join)
 

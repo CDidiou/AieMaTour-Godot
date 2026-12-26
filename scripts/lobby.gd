@@ -187,6 +187,8 @@ func _on_message(message: Dictionary) -> void:
 		"action_result":
 			if payload.get("status") == "rejected":
 				game.show_refusal(payload.get("reason", ""))
+			else:
+				game.show_accepted()
 		"partie_finished":
 			_on_finished(payload)
 		"refus":

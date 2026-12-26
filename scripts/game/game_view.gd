@@ -53,6 +53,7 @@ var _player_label: Label
 var _range_button: Button
 var _traits: Label
 var _catalog := {} # nom -> personnage de debut_partie
+var _compact := false # paysage de faible hauteur
 var _music: AudioStreamPlayer
 var _jingle: AudioStreamPlayer
 
@@ -245,6 +246,10 @@ func _adapt() -> void:
 	_layout.vertical = size.y >= size.x
 	# Une seule ligne de cartes sous le terrain ; deux dans le panneau étroit du paysage.
 	_cards.columns = 6 if _layout.vertical else 3
+	_compact = not _layout.vertical and size.y < 500
+	_traits.visible = not _compact
+	for button in _buttons.values():
+		_fit_card(button)
 
 
 func set_players(me: String, opponent: String) -> void:
@@ -291,7 +296,6 @@ func _card(number: int, character: Dictionary, image: Texture2D) -> Button:
 	var button := Button.new()
 	button.toggle_mode = true
 	button.focus_mode = Control.FOCUS_NONE
-	button.custom_minimum_size = Vector2(0, 92)
 	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var color: Color = Board.COLORS.get(character_name, Color.GRAY)
 	for state in ["normal", "hover", "pressed", "hover_pressed"]:
@@ -308,7 +312,8 @@ func _card(number: int, character: Dictionary, image: Texture2D) -> Button:
 	box.add_theme_constant_override("separation", 0)
 	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	button.add_child(box)
-	box.add_child(_card_label(character_name))
+	var title := _card_label(character_name)
+	box.add_child(title)
 	var portrait := TextureRect.new()
 	portrait.texture = image
 	portrait.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -316,10 +321,26 @@ func _card(number: int, character: Dictionary, image: Texture2D) -> Button:
 	portrait.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	portrait.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	box.add_child(portrait)
-	box.add_child(_card_label("%d - Coût %s" % [number,
-			str(snappedf(character["cout"], 0.1)).trim_suffix(".0")]))
+	var cost := _card_label("")
+	box.add_child(cost)
+	button.set_meta("title", title)
+	button.set_meta("cost", cost)
+	button.set_meta("number", number)
+	button.set_meta("value", str(snappedf(character["cout"], 0.1)).trim_suffix(".0"))
+	button.resized.connect(_fit_card.bind(button))
+	_fit_card(button)
 	button.pressed.connect(_select.bind(character_name))
 	return button
+
+
+# Carte étroite : sans le numéro de touche. Peu de hauteur : sans le nom.
+func _fit_card(button: Button) -> void:
+	button.custom_minimum_size = Vector2(0, 62 if _compact else 92)
+	button.get_meta("title").visible = not _compact
+	var text := "Coût %s" % button.get_meta("value")
+	if button.size.x >= 68:
+		text = "%d - %s" % [button.get_meta("number"), text]
+	button.get_meta("cost").text = text
 
 
 func _card_label(text: String) -> Label:
@@ -338,6 +359,7 @@ func _identity_label() -> Label:
 	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	label.clip_text = true
+	label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	_style_label(label)
 	return label
 
@@ -425,6 +447,13 @@ func allow_replay() -> void:
 func show_message(text: String) -> void:
 	_message.add_theme_color_override("font_color", _text_color)
 	_message.text = text
+
+
+# Le serveur a accepté la pose ; le personnage n'apparaît qu'avec le snapshot suivant.
+func show_accepted() -> void:
+	show_message("Placé.")
+	_message.add_theme_color_override("font_color",
+			ThemeStore.color("game.resultats.victoire", Color8(100, 235, 130)))
 
 
 func show_refusal(reason: String) -> void:

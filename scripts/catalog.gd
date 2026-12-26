@@ -44,6 +44,11 @@ func _ready() -> void:
 	grid.add_theme_constant_override("v_separation", 8)
 	scroll.add_child(grid)
 
+	# Deux colonnes sur un écran étroit.
+	var fit := func(): grid.columns = 3 if size.x >= 460 else 2
+	resized.connect(fit)
+	fit.call()
+
 	var data = JSON.parse_string(FileAccess.get_file_as_string(CATALOG_PATH))
 	if data is Array:
 		var images := Assets.characters()
