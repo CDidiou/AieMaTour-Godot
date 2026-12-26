@@ -13,12 +13,12 @@
     "titre": "polices/Carlito-Regular.ttf"
   },
   "images": {
-    "golem": "images/personnages/golem.png",
-    "ninja": "images/personnages/ninja.png",
-    "archer": "images/personnages/archer.png",
-    "dragon": "images/personnages/dragon.png",
-    "pirate": "images/personnages/pirate.png",
-    "mage": "images/personnages/mage.png",
+    "golem": "images/personnages/classic_golem.png",
+    "ninja": "images/personnages/classic_ninja.png",
+    "archer": "images/personnages/classic_archer.png",
+    "dragon": "images/personnages/classic_dragon.png",
+    "pirate": "images/personnages/classic_pirate.png",
+    "mage": "images/personnages/classic_mage.png",
     "tour": "images/decors/sprite_tour.png",
     "menu": "images/interface/img_menu2.png",
     "emoji_rire": "images/interface/emoji_rire.png",

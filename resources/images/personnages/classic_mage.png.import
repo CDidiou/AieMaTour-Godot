@@ -3,15 +3,15 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://daopx5xkl3osh"
-path="res://.godot/imported/mage.png-0195fc3eb48f36f1c65cdf6b0d987302.ctex"
+path="res://.godot/imported/classic_mage.png-3534b8bb91a5ac209af848964392caf4.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://resources/images/personnages/mage.png"
-dest_files=["res://.godot/imported/mage.png-0195fc3eb48f36f1c65cdf6b0d987302.ctex"]
+source_file="res://resources/images/personnages/classic_mage.png"
+dest_files=["res://.godot/imported/classic_mage.png-3534b8bb91a5ac209af848964392caf4.ctex"]
 
 [params]
 

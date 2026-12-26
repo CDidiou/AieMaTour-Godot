@@ -34,7 +34,7 @@ alignment = 1
 [node name="Titre" type="Label" parent="MenuPrincipal" unique_id=1965582671]
 layout_mode = 2
 theme_override_font_sizes/font_size = 48
-text = "Solo"
+text = "Connexion"
 horizontal_alignment = 1
 vertical_alignment = 1
 
@@ -84,14 +84,6 @@ custom_minimum_size = Vector2(220, 44)
 layout_mode = 2
 virtual_keyboard_type = 2
 
-[node name="LibelleDifficulte" type="Label" parent="MenuPrincipal/CentreFormulaire/Formulaire" unique_id=855531555]
-layout_mode = 2
-text = "Difficulté"
-
-[node name="Difficulte" type="OptionButton" parent="MenuPrincipal/CentreFormulaire/Formulaire" unique_id=1112553759]
-custom_minimum_size = Vector2(220, 44)
-layout_mode = 2
-
 [node name="CentreBoutons" type="CenterContainer" parent="MenuPrincipal" unique_id=828149756]
 layout_mode = 2
 
@@ -103,7 +95,7 @@ theme_override_constants/separation = 16
 custom_minimum_size = Vector2(280, 60)
 layout_mode = 2
 theme_override_font_sizes/font_size = 28
-text = "Jouer"
+text = "Se connecter"
 
 [node name="BoutonRetour" type="Button" parent="MenuPrincipal/CentreBoutons/Boutons" unique_id=2106857187]
 custom_minimum_size = Vector2(280, 60)

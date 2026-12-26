@@ -51,7 +51,7 @@ class FastMatchManager(GestionnaireParties):
 async def main() -> None:
     server = ServeurWebSocket(
         host="127.0.0.1",
-        port=8766,
+        port=8767,
         parties=FastMatchManager(),
         nom_serveur="AieMaTour-CI-FastMatch",
     )

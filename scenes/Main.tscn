@@ -48,13 +48,7 @@ theme_override_constants/separation = 20
 custom_minimum_size = Vector2(280, 60)
 layout_mode = 2
 theme_override_font_sizes/font_size = 24
-text = "Jouer (solo)"
-
-[node name="BoutonDuel" type="Button" parent="MenuPrincipal/CentreBoutons/ListeBoutons" unique_id=716532219]
-custom_minimum_size = Vector2(280, 60)
-layout_mode = 2
-theme_override_font_sizes/font_size = 24
-text = "Duel en réseau local"
+text = "Jouer"
 
 [node name="BoutonCartes" type="Button" parent="MenuPrincipal/CentreBoutons/ListeBoutons" unique_id=2014862154]
 custom_minimum_size = Vector2(280, 60)
@@ -77,5 +71,4 @@ theme_override_font_sizes/font_size = 24
 text = "Quitter"
 
 [connection signal="pressed" from="MenuPrincipal/CentreBoutons/ListeBoutons/BoutonJouer" to="." method="_on_bouton_jouer_pressed"]
-[connection signal="pressed" from="MenuPrincipal/CentreBoutons/ListeBoutons/BoutonDuel" to="." method="_on_bouton_duel_pressed"]
 [connection signal="pressed" from="MenuPrincipal/CentreBoutons/ListeBoutons/BoutonQuitter" to="." method="_on_bouton_quitter_pressed"]

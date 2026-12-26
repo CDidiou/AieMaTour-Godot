@@ -39,10 +39,12 @@ Le client utilise le protocole **VP1.0**, avec des messages JSON échangés via 
 
 ### Connexions
 
-| Mode | Adresse | Port |
+Un seul serveur, `aiematour-serveur`, sert le solo et le duel. L'adresse est saisie une fois et mémorisée ; le choix solo ou duel vient après la connexion.
+
+| Client | Adresse | Port |
 |---|---|---:|
-| Solo (local) | `127.0.0.1` | `8766` |
-| Duel (LAN) | Adresse IP locale du serveur | `8765` |
+| Sur le PC du serveur | `127.0.0.1` | `8765` |
+| Autre appareil (LAN) | Adresse IP locale du serveur | `8765` |
 
 Le processus d'authentification suit cet ordre :
 

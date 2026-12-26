@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://dob3bxyio8yge"
-path="res://.godot/imported/ninja.png-0d17379a8de42fd2635ca7ba3f95edf7.ctex"
+uid="uid://hcdkww6mdau7"
+path="res://.godot/imported/classic_dragon.png-336cf03371459611a056689dc07b2358.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://resources/images/personnages/ninja.png"
-dest_files=["res://.godot/imported/ninja.png-0d17379a8de42fd2635ca7ba3f95edf7.ctex"]
+source_file="res://resources/images/personnages/classic_dragon.png"
+dest_files=["res://.godot/imported/classic_dragon.png-336cf03371459611a056689dc07b2358.ctex"]
 
 [params]
 

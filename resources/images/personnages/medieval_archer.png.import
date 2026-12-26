@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://c4meo3ax30rh2"
-path="res://.godot/imported/pirate.png-cfcb4f1059127befd013b904eee629b4.ctex"
+uid="uid://v8u3d1votvdm"
+path="res://.godot/imported/medieval_archer.png-bc55e05c3ba8bb567dfb55650a66279a.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://resources/images/personnages/pirate.png"
-dest_files=["res://.godot/imported/pirate.png-cfcb4f1059127befd013b904eee629b4.ctex"]
+source_file="res://resources/images/personnages/medieval_archer.png"
+dest_files=["res://.godot/imported/medieval_archer.png-bc55e05c3ba8bb567dfb55650a66279a.ctex"]
 
 [params]
 

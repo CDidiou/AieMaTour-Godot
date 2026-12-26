@@ -4,7 +4,7 @@ extends SceneTree
 # victoire normale, puis le client teste retour salon, rejeu et reconnexion.
 
 const ApiClientScript = preload("res://scripts/network/api_client.gd")
-const SERVER_URL := "ws://127.0.0.1:8766"
+const SERVER_URL := "ws://127.0.0.1:8767"
 const TIMEOUT_MS := 30000
 
 var _client: Node

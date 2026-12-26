@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://hcdkww6mdau7"
-path="res://.godot/imported/dragon.png-54ed9f1c3c3e632bc34f14d4dca1a7ff.ctex"
+uid="uid://cuk1h51ch7m5f"
+path="res://.godot/imported/classic_archer.png-ef2f6ff3aa1b521f6236436bbf74ad7e.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://resources/images/personnages/dragon.png"
-dest_files=["res://.godot/imported/dragon.png-54ed9f1c3c3e632bc34f14d4dca1a7ff.ctex"]
+source_file="res://resources/images/personnages/classic_archer.png"
+dest_files=["res://.godot/imported/classic_archer.png-ef2f6ff3aa1b521f6236436bbf74ad7e.ctex"]
 
 [params]
 

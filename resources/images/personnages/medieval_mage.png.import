@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://dq8dvorprdi1c"
-path="res://.godot/imported/golem.png-4aca3603a7a3d4009f74fc967913eaf8.ctex"
+uid="uid://pxopt6tlxq8y"
+path="res://.godot/imported/medieval_mage.png-9e11238d03af45fd6d2624186ef2c243.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://resources/images/personnages/golem.png"
-dest_files=["res://.godot/imported/golem.png-4aca3603a7a3d4009f74fc967913eaf8.ctex"]
+source_file="res://resources/images/personnages/medieval_mage.png"
+dest_files=["res://.godot/imported/medieval_mage.png-9e11238d03af45fd6d2624186ef2c243.ctex"]
 
 [params]
 
