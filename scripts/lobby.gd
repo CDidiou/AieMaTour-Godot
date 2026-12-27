@@ -4,6 +4,7 @@ extends Control
 const GameView := preload("res://scripts/game/game_view.gd")
 const DuelRoom := preload("res://scripts/duel_room.gd")
 const ModeChoice := preload("res://scripts/mode_choice.gd")
+const ServerList := preload("res://scripts/server_list.gd")
 const ThemeStore := preload("res://scripts/theme_store.gd")
 const PREFS_PATH := "user://client.cfg"
 const DIFFICULTIES := ["decouverte", "facile", "normal", "difficile", "expert"]
@@ -21,6 +22,7 @@ const LIST_DELAY := 2.0 # secondes entre deux demandes de la liste des salons
 var game: GameView
 var room: DuelRoom
 var choice: ModeChoice
+var servers: ServerList
 var _mode := "" # "solo" ou "duel" ; vide sur le formulaire et l'écran du choix
 var _my_id := ""
 var _partie_id := ""
@@ -68,9 +70,19 @@ func _ready() -> void:
 	api_client.connection_resumed.connect(_on_connection_resumed)
 	api_client.message_received.connect(_on_message)
 
+	servers = ServerList.new()
+	menu.add_child(servers)
+	menu.move_child(servers, $MenuPrincipal/CentreFormulaire.get_index() + 1)
+	servers.server_chosen.connect(_on_server_chosen)
+	servers.single_server_found.connect(func(server: Dictionary):
+		# Ne remplace jamais une adresse déjà saisie ou mémorisée.
+		if address_input.text.strip_edges() == "":
+			_on_server_chosen(server))
+
 	for label in DIFFICULTY_LABELS:
 		choice.difficulty.add_item(label)
 	_load_prefs()
+	servers.search()
 	# Le bouton « retour » d'Android ne doit pas fermer l'application en pleine partie.
 	get_tree().quit_on_go_back = false
 
@@ -104,6 +116,12 @@ func _request_list() -> void:
 	api_client.send("lister_salons")
 
 
+func _on_server_chosen(server: Dictionary) -> void:
+	address_input.text = server["adresse"]
+	port_input.text = str(server["port"])
+	statut.text = "Serveur choisi : " + server["nom"]
+
+
 func _on_bouton_connexion_pressed() -> void:
 	var player := pseudo_input.text.strip_edges()
 	var address := address_input.text.strip_edges()
@@ -114,6 +132,7 @@ func _on_bouton_connexion_pressed() -> void:
 		return
 
 	_save_prefs()
+	servers.stop()
 	play_button.disabled = true
 	api_client.connect_to_server("ws://%s:%s" % [address, port], player)
 
@@ -342,6 +361,7 @@ func _back_to_form(message: String) -> void:
 	_show_only(menu)
 	play_button.disabled = false
 	statut.text = message
+	servers.search()
 	DisplayServer.screen_set_keep_on(false)
 
 
