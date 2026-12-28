@@ -1,4 +1,4 @@
-"""Scénarios déterministes de fin de match sur le vrai moteur Python V3.0.
+"""Scénarios déterministes de fin de match sur le vrai moteur Python.
 
 Les tours sont détruites par la méthode métier Tour.blesser(), puis le moteur
 calcule l'issue via Partie.actualiser_etat(). Ce test couvre le calcul des

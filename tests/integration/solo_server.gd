@@ -1,5 +1,5 @@
 extends SceneTree
-# Test d'intégration réel : combat Godot -> serveur Python V3.0.
+# Test d'intégration réel : combat Godot -> serveur Python.
 # Le Golem se déplace et détruit la tour adverse ; le serveur doit notifier
 # victoire normale, puis le client teste retour salon, rejeu et reconnexion.
 

@@ -9,7 +9,6 @@ signal connection_resumed()
 signal message_received(message: Dictionary)
 
 const PROTOCOL_VERSION := "1.0"
-const CLIENT_VERSION := "godot-0.1"
 const CONTRACT_PATH := "res://contracts/constantes.json"
 const RESUME_WINDOW := 60.0 # secondes, comme le serveur
 const RETRY_DELAY := 2.0
@@ -48,6 +47,11 @@ var _retry_left := 0.0
 var _silence := 0.0
 var _ping_left := 0.0
 var _last_seq := 0
+
+
+# La version se règle à un seul endroit : project.godot, application/config/version.
+static func client_version() -> String:
+	return "godot-" + str(ProjectSettings.get_setting("application/config/version", "inconnue"))
 
 
 func connect_to_server(url: String, player_name: String) -> void:
@@ -120,7 +124,7 @@ func _process(delta: float) -> void:
 	if state == WebSocketPeer.STATE_OPEN:
 		if not _hello_sent:
 			_hello_sent = true
-			var hello := {"version_client": CLIENT_VERSION}
+			var hello := {"version_client": client_version()}
 			if access_code != "":
 				hello["code_acces"] = access_code
 			send("hello", hello)

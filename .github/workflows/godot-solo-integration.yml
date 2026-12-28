@@ -15,11 +15,11 @@ jobs:
       - name: Checkout Godot client
         uses: actions/checkout@v5
 
-      - name: Checkout Python server V3.0
+      - name: Checkout current Python server
         uses: actions/checkout@v5
         with:
           repository: CDidiou/aiematour
-          ref: v3.0
+          ref: main
           path: server
 
       - name: Set up Python
@@ -48,8 +48,8 @@ jobs:
           deadline = time.monotonic() + 30
           while time.monotonic() < deadline:
               try:
-                  with socket.create_connection(("127.0.0.1", 8766), timeout=1):
-                      print("Python server listening on 127.0.0.1:8766")
+                  with socket.create_connection(("127.0.0.1", 8767), timeout=1):
+                      print("Python server listening on 127.0.0.1:8767")
                       break
               except OSError:
                   time.sleep(0.25)
@@ -82,6 +82,18 @@ jobs:
       - name: Test end-of-game UI states
         run: godot --headless --path . --script res://tests/ui/endings_headless.gd
 
-      - name: Show Python server log on failure
+      # Les parcours suivants demandent un « aiematour-serveur » normal, neuf à chaque fois.
+      - name: Run lobby, spectator and discovery integration
+        run: |
+          for test in connexion_unique spectateur decouverte; do
+            (cd server && exec aiematour-serveur) > "server_$test.log" 2>&1 &
+            server=$!
+            sleep 3
+            godot --headless --path . --script "res://tests/integration/$test.gd"
+            kill $server
+            wait $server || true
+          done
+
+      - name: Show Python server logs on failure
         if: failure()
-        run: cat server.log
+        run: tail -n +1 server*.log

@@ -1,6 +1,6 @@
 """Serveur WebSocket de test avec une partie solo courte et déterministe.
 
-Le serveur reste le vrai ServeurWebSocket V3.0. Seuls les paramètres du moteur
+Le serveur reste le vrai ServeurWebSocket. Seuls les paramètres du moteur
 sont adaptés pour que le Golem du client atteigne rapidement la tour adverse.
 """
 from __future__ import annotations
