@@ -22,6 +22,8 @@ const REASONS := {
 	"partie_suspendue": "Partie suspendue",
 }
 
+const DEFAULT_CHARACTER := "Golem" # sélectionné au début de chaque partie
+
 var _board: Board
 var _layout: BoxContainer
 var _energy_label: Label
@@ -89,7 +91,7 @@ func _ready() -> void:
 	_range_button = Button.new()
 	_range_button.text = "Portée"
 	_range_button.toggle_mode = true
-	_range_button.button_pressed = true
+	_range_button.button_pressed = false
 	_range_button.custom_minimum_size = Vector2(90, 44)
 	_range_button.focus_mode = Control.FOCUS_NONE
 	_range_button.toggled.connect(func(shown: bool):
@@ -268,7 +270,7 @@ func start(debut_partie: Dictionary) -> void:
 	_since_snapshot = 0.0
 	_waiting = false
 	_reaction_row.visible = reactions_enabled
-	show_message("Choisissez un personnage, puis touchez votre moitié")
+	show_message("Touchez votre moitié pour poser un personnage")
 	_play_music()
 	_end_panel.hide()
 	_confirm.hide()
@@ -288,6 +290,10 @@ func start(debut_partie: Dictionary) -> void:
 		_cards.add_child(button)
 		_buttons[character_name] = button
 		_costs[character_name] = character["cout"]
+
+	if _buttons.has(DEFAULT_CHARACTER):
+		_buttons[DEFAULT_CHARACTER].set_pressed_no_signal(true)
+		_select(DEFAULT_CHARACTER)
 
 
 # Carte : nom, portrait, touche et coût, sur la couleur du personnage.

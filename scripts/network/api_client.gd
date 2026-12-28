@@ -32,6 +32,7 @@ const SILENCE_MAX := 7.0 # sans même un « pong », la liaison est morte
 
 var socket := WebSocketPeer.new()
 var pseudo := "Alice"
+var access_code := "" # demandé par un serveur protégé ; vide sinon
 var contract_warning := ""
 var expect_traffic := false # vrai pendant une partie : ping et détection du silence
 
@@ -119,7 +120,10 @@ func _process(delta: float) -> void:
 	if state == WebSocketPeer.STATE_OPEN:
 		if not _hello_sent:
 			_hello_sent = true
-			send("hello", {"version_client": CLIENT_VERSION})
+			var hello := {"version_client": CLIENT_VERSION}
+			if access_code != "":
+				hello["code_acces"] = access_code
+			send("hello", hello)
 
 		# Au retour d'arrière-plan, plusieurs secondes de messages arrivent d'un coup.
 		if socket.get_available_packet_count() > 0:
@@ -140,6 +144,11 @@ func _process(delta: float) -> void:
 			_lost()
 
 	elif state == WebSocketPeer.STATE_CLOSED:
+		# Des messages peuvent rester à lire : ils passent avant la fermeture.
+		while _active and socket.get_available_packet_count() > 0:
+			_handle_message(socket.get_packet().get_string_from_utf8())
+		if not _active:
+			return
 		_active = false
 		if _closing:
 			return

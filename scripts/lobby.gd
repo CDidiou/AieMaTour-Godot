@@ -23,6 +23,7 @@ var game: GameView
 var room: DuelRoom
 var choice: ModeChoice
 var servers: ServerList
+var code_input: LineEdit
 var _mode := "" # "solo" ou "duel" ; vide sur le formulaire et l'écran du choix
 var _my_id := ""
 var _partie_id := ""
@@ -70,6 +71,17 @@ func _ready() -> void:
 	api_client.connection_resumed.connect(_on_connection_resumed)
 	api_client.message_received.connect(_on_message)
 
+	var code_label := Label.new()
+	code_label.text = "Code"
+	code_input = LineEdit.new()
+	code_input.custom_minimum_size = Vector2(220, 44)
+	code_input.max_length = 128
+	code_input.secret = true
+	code_input.placeholder_text = "par Internet seulement"
+	address_input.get_parent().add_child(code_label)
+	address_input.get_parent().add_child(code_input)
+	address_input.text_changed.connect(func(_text: String): _update_port_state())
+
 	servers = ServerList.new()
 	menu.add_child(servers)
 	menu.move_child(servers, $MenuPrincipal/CentreFormulaire.get_index() + 1)
@@ -82,6 +94,7 @@ func _ready() -> void:
 	for label in DIFFICULTY_LABELS:
 		choice.difficulty.add_item(label)
 	_load_prefs()
+	_update_port_state()
 	servers.search()
 	# Le bouton « retour » d'Android ne doit pas fermer l'application en pleine partie.
 	get_tree().quit_on_go_back = false
@@ -119,7 +132,26 @@ func _request_list() -> void:
 func _on_server_chosen(server: Dictionary) -> void:
 	address_input.text = server["adresse"]
 	port_input.text = str(server["port"])
+	_update_port_state()
 	statut.text = "Serveur choisi : " + server["nom"]
+
+
+# Une adresse complète (« wss://… », par un proxy) est prise telle quelle, sans
+# le port ; sinon connexion directe en « ws:// ». Vide si la saisie est invalide.
+static func server_url(address: String, port: String) -> String:
+	if address.contains("://"):
+		var scheme := address.get_slice("://", 0).to_lower()
+		var rest := address.substr(scheme.length() + 3)
+		if scheme not in ["ws", "wss"] or rest == "":
+			return ""
+		return scheme + "://" + rest
+	if address == "" or not port.is_valid_int() or int(port) < 1 or int(port) > 65535:
+		return ""
+	return "ws://%s:%s" % [address, port]
+
+
+func _update_port_state() -> void:
+	port_input.editable = not address_input.text.contains("://")
 
 
 func _on_bouton_connexion_pressed() -> void:
@@ -127,14 +159,16 @@ func _on_bouton_connexion_pressed() -> void:
 	var address := address_input.text.strip_edges()
 	var port := port_input.text.strip_edges()
 
-	if player == "" or address == "" or not port.is_valid_int() or int(port) < 1 or int(port) > 65535:
+	var url := server_url(address, port)
+	if player == "" or url == "":
 		statut.text = "Pseudo, adresse ou port invalide"
 		return
 
 	_save_prefs()
 	servers.stop()
 	play_button.disabled = true
-	api_client.connect_to_server("ws://%s:%s" % [address, port], player)
+	api_client.access_code = code_input.text.strip_edges()
+	api_client.connect_to_server(url, player)
 
 
 func _on_bouton_retour_pressed() -> void:
@@ -255,7 +289,10 @@ func _on_message(message: Dictionary) -> void:
 				_on_finished(payload)
 		"refus":
 			var text: String = payload.get("message", payload.get("code", "Refus"))
-			if game.visible:
+			if payload.get("code") == "serveur_complet":
+				api_client.send("quitter_salon") # le salon ne pourrait pas démarrer
+				_back_to_choice(text)
+			elif game.visible:
 				game.show_message(text)
 			elif room.visible:
 				room.show_message(text)
@@ -375,6 +412,7 @@ func _load_prefs() -> void:
 	address_input.text = prefs.get_value("serveur", "adresse",
 			prefs.get_value("duel", "adresse", "" if mobile else "127.0.0.1"))
 	port_input.text = prefs.get_value("serveur", "port", prefs.get_value("duel", "port", "8765"))
+	code_input.text = prefs.get_value("serveur", "code", "")
 	choice.difficulty.select(clampi(prefs.get_value("connexion", "difficulte", 2), 0, DIFFICULTIES.size() - 1))
 
 
@@ -384,6 +422,7 @@ func _save_prefs() -> void:
 	prefs.set_value("connexion", "pseudo", pseudo_input.text.strip_edges())
 	prefs.set_value("serveur", "adresse", address_input.text.strip_edges())
 	prefs.set_value("serveur", "port", port_input.text.strip_edges())
+	prefs.set_value("serveur", "code", code_input.text.strip_edges())
 	prefs.save(PREFS_PATH)
 
 

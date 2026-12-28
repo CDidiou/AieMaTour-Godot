@@ -46,7 +46,9 @@ Un seul serveur, `aiematour-serveur`, sert le solo et le duel. L'adresse est sai
 | Sur le PC du serveur | `127.0.0.1` | `8765` |
 | Autre appareil (LAN) | Adresse IP locale du serveur | `8765` |
 
-L'écran de connexion cherche les serveurs du réseau local (UDP 8765) et les liste : toucher une ligne remplit l'adresse et le port. La saisie manuelle reste possible. Sur Android, l'export doit déclarer les permissions `INTERNET` et `CHANGE_WIFI_MULTICAST_STATE`.
+L'écran de connexion cherche les serveurs du réseau local (UDP 8765) et les liste : toucher une ligne remplit l'adresse et le port. La saisie manuelle reste possible. Sur Android, l'export doit déclarer les permissions `INTERNET` et `CHANGE_WIFI_MULTICAST_STATE`.
+
+Par Internet, saisir l'adresse complète `wss://nom-de-domaine` (le port est ignoré) et le code d'accès du serveur. Voir `docs/deployment/deployment.md` du dépôt serveur.
 
 Le processus d'authentification suit cet ordre :
 

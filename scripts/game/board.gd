@@ -28,7 +28,7 @@ const COLORS := {
 var camp := "A"
 var tower_range := 0.0
 var show_zone := false
-var show_range := true
+var show_range := false
 
 var _width := 432.0
 var _height := 576.0
