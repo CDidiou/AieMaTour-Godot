@@ -48,6 +48,8 @@ Un seul serveur, `aiematour-serveur`, sert le solo et le duel. L'adresse est sai
 
 L'écran de connexion cherche les serveurs du réseau local (UDP 8765) et les liste : toucher une ligne remplit l'adresse et le port. La saisie manuelle reste possible. Sur Android, l'export doit déclarer les permissions `INTERNET` et `CHANGE_WIFI_MULTICAST_STATE`.
 
+Dans la liste des salons d'un duel, « Regarder » permet de suivre la partie des autres, sans y jouer. Il faut un serveur V6 : mettre le serveur à jour avant le client.
+
 Par Internet, saisir l'adresse complète `wss://nom-de-domaine` (le port est ignoré) et le code d'accès du serveur. Voir `docs/deployment/deployment.md` du dépôt serveur.
 
 Le processus d'authentification suit cet ordre :

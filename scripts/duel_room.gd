@@ -5,6 +5,7 @@ const ThemeStore := preload("res://scripts/theme_store.gd")
 
 signal create_requested()
 signal join_requested(salon_id: String)
+signal watch_requested(salon_id: String)
 signal ready_requested()
 signal leave_salon_requested()
 signal back_requested()
@@ -59,18 +60,25 @@ func show_list(salons: Array) -> void:
 	_title.text = "Salons"
 	_main.text = "Créer un salon"
 	_main.disabled = false
+	_main.visible = true
 	_back.text = "Retour"
 	_clear()
 
 	for salon in salons:
 		if salon.get("mode") != "duel" or salon["participants"].is_empty():
 			continue
-		# Le code d'abord : c'est le pseudo qui est abrégé s'il est trop long.
-		var join := _button("Rejoindre %s : %s" % [salon["salon_id"], salon["participants"][0]["pseudo"]])
-		join.clip_text = true
-		join.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-		join.pressed.connect(func(): join_requested.emit(salon["salon_id"]))
-		_content.add_child(join)
+		var entry: Button
+		if salon["participants"].size() < 2:
+			# Le code d'abord : c'est le pseudo qui est abrégé s'il est trop long.
+			entry = _button("Rejoindre %s : %s" % [salon["salon_id"], salon["participants"][0]["pseudo"]])
+			entry.pressed.connect(func(): join_requested.emit(salon["salon_id"]))
+		else:
+			entry = _button("Regarder %s - %s" % [salon["participants"][0]["pseudo"],
+					salon["participants"][1]["pseudo"]])
+			entry.pressed.connect(func(): watch_requested.emit(salon["salon_id"]))
+		entry.clip_text = true
+		entry.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		_content.add_child(entry)
 
 	if _content.get_child_count() == 0:
 		var empty := _label(20)
@@ -85,6 +93,7 @@ func show_salon(salon: Dictionary, my_id: String) -> void:
 	_title.text = "Salon " + salon_id
 	_back.text = "Quitter le salon"
 	_main.text = "Prêt"
+	_main.visible = true
 	_clear()
 
 	var me_ready := false
@@ -102,7 +111,35 @@ func show_salon(salon: Dictionary, my_id: String) -> void:
 		var waiting := _label(20)
 		waiting.text = "En attente d'un second joueur…"
 		_content.add_child(waiting)
+	_add_spectators(salon)
 	_main.disabled = me_ready
+
+
+# Salon regardé, entre deux parties : rien à faire qu'attendre ou partir.
+func show_watched(salon: Dictionary) -> void:
+	salon_id = salon["salon_id"]
+	_title.text = "Salon " + salon_id
+	_back.text = "Quitter le salon"
+	_main.visible = false
+	_clear()
+
+	for participant in salon["participants"]:
+		var line := _label(24)
+		line.text = "%s : %s" % [participant["pseudo"], "prêt" if participant["pret"] else "pas prêt"]
+		_content.add_child(line)
+	var waiting := _label(20)
+	waiting.text = "Vous regardez : en attente de la partie…"
+	_content.add_child(waiting)
+	_add_spectators(salon)
+
+
+func _add_spectators(salon: Dictionary) -> void:
+	var count := int(salon.get("spectateurs", 0))
+	if count == 0:
+		return
+	var line := _label(20)
+	line.text = "Spectateurs : %d" % count
+	_content.add_child(line)
 
 
 func show_message(text: String) -> void:

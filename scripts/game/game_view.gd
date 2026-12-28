@@ -42,6 +42,15 @@ var _end_title: Label
 var _replay: Button
 var _confirm: ConfirmationDialog
 var reactions_enabled := false # duel seulement : en solo, rien n'est transmis
+var spectator := false # partie regardée : aucune commande
+
+var _quit: Button
+var _menu: Button
+var _spectators: Label
+var _top_energy: VBoxContainer # spectateur : énergie du camp du haut
+var _top_energy_label: Label
+var _top_energy_bar: ProgressBar
+var _names := ["", ""] # joueur du bas, joueur du haut
 
 var _reaction_row: HBoxContainer
 var _reaction_buttons: Array[Button] = []
@@ -98,12 +107,16 @@ func _ready() -> void:
 		_board.show_range = shown
 		_board.queue_redraw())
 	top.add_child(_range_button)
-	var quit := Button.new()
-	quit.text = "Abandonner"
-	quit.custom_minimum_size = Vector2(0, 44)
-	quit.focus_mode = Control.FOCUS_NONE
-	quit.pressed.connect(func(): _confirm.popup_centered())
-	top.add_child(quit)
+	_quit = Button.new()
+	_quit.text = "Abandonner"
+	_quit.custom_minimum_size = Vector2(0, 44)
+	_quit.focus_mode = Control.FOCUS_NONE
+	_quit.pressed.connect(func():
+		if spectator:
+			leave_requested.emit()
+		else:
+			_confirm.popup_centered())
+	top.add_child(_quit)
 
 	_layout = BoxContainer.new()
 	_layout.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -120,6 +133,12 @@ func _ready() -> void:
 	panel.custom_minimum_size = Vector2(320, 0)
 	_layout.add_child(panel)
 
+	_spectators = Label.new()
+	_spectators.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_style_label(_spectators)
+	_spectators.hide()
+	panel.add_child(_spectators)
+
 	_message = Label.new()
 	_message.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_message.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -127,17 +146,19 @@ func _ready() -> void:
 	_style_label(_message)
 	panel.add_child(_message)
 
+	_top_energy = VBoxContainer.new()
+	_top_energy.hide()
+	panel.add_child(_top_energy)
+	_top_energy_label = Label.new()
+	_style_label(_top_energy_label)
+	_top_energy.add_child(_top_energy_label)
+	_top_energy_bar = _new_energy_bar()
+	_top_energy.add_child(_top_energy_bar)
+
 	_energy_label = Label.new()
 	_style_label(_energy_label)
 	panel.add_child(_energy_label)
-	_energy_bar = ProgressBar.new()
-	_energy_bar.show_percentage = false
-	_energy_bar.custom_minimum_size = Vector2(0, 14)
-	_energy_bar.step = 0.01
-	var fill := StyleBoxFlat.new()
-	fill.bg_color = ThemeStore.color("game.hud.energie", Color8(200, 70, 210))
-	fill.set_corner_radius_all(4)
-	_energy_bar.add_theme_stylebox_override("fill", fill)
+	_energy_bar = _new_energy_bar()
 	panel.add_child(_energy_bar)
 
 	_cards = GridContainer.new()
@@ -236,11 +257,23 @@ func _build_end_panel() -> void:
 		replay_requested.emit())
 	column.add_child(_replay)
 
-	var menu := Button.new()
-	menu.text = "Menu"
-	menu.custom_minimum_size = Vector2(280, 60)
-	menu.pressed.connect(func(): leave_requested.emit())
-	column.add_child(menu)
+	_menu = Button.new()
+	_menu.text = "Menu"
+	_menu.custom_minimum_size = Vector2(280, 60)
+	_menu.pressed.connect(func(): leave_requested.emit())
+	column.add_child(_menu)
+
+
+func _new_energy_bar() -> ProgressBar:
+	var bar := ProgressBar.new()
+	bar.show_percentage = false
+	bar.custom_minimum_size = Vector2(0, 14)
+	bar.step = 0.01
+	var fill := StyleBoxFlat.new()
+	fill.bg_color = ThemeStore.color("game.hud.energie", Color8(200, 70, 210))
+	fill.set_corner_radius_all(4)
+	bar.add_theme_stylebox_override("fill", fill)
+	return bar
 
 
 # Panneau sous le terrain en portrait, à droite en paysage.
@@ -249,9 +282,25 @@ func _adapt() -> void:
 	# Une seule ligne de cartes sous le terrain ; deux dans le panneau étroit du paysage.
 	_cards.columns = 6 if _layout.vertical else 3
 	_compact = not _layout.vertical and size.y < 500
-	_traits.visible = not _compact
+	_traits.visible = not _compact and not spectator
 	for button in _buttons.values():
 		_fit_card(button)
+
+
+# Noms vus par un spectateur : le camp A est en bas de l'écran.
+func set_watched_players(bottom: String, top: String) -> void:
+	_names = [bottom, top]
+	_player_label.text = "En bas : " + bottom
+	_opponent_label.text = "En haut : " + top
+
+
+func watched_name(side: String) -> String:
+	return _names[0 if side == "A" else 1]
+
+
+func set_spectators(count: int) -> void:
+	_spectators.text = "Spectateurs : %d" % count
+	_spectators.visible = count > 0
 
 
 func set_players(me: String, opponent: String) -> void:
@@ -269,8 +318,16 @@ func start(debut_partie: Dictionary) -> void:
 	_playing = true
 	_since_snapshot = 0.0
 	_waiting = false
-	_reaction_row.visible = reactions_enabled
-	show_message("Touchez votre moitié pour poser un personnage")
+	spectator = debut_partie.get("spectateur", false)
+	_reaction_row.visible = reactions_enabled and not spectator
+	_quit.text = "Quitter" if spectator else "Abandonner"
+	_menu.text = "Salons" if spectator else "Menu"
+	_replay.visible = not spectator
+	_top_energy.visible = spectator
+	_cards.visible = not spectator
+	_traits.visible = not spectator and not _compact
+	show_message("Vous regardez ce duel" if spectator
+			else "Touchez votre moitié pour poser un personnage")
 	_play_music()
 	_end_panel.hide()
 	_confirm.hide()
@@ -283,7 +340,8 @@ func start(debut_partie: Dictionary) -> void:
 	_traits.text = ""
 
 	var images := Assets.characters()
-	for character in debut_partie["catalogue"]:
+	# Un spectateur n'a pas de cartes : rien à poser.
+	for character in ([] if spectator else debut_partie["catalogue"]):
 		var character_name: String = character["nom"]
 		_catalog[character_name] = character
 		var button := _card(_buttons.size() + 1, character, images.get(character_name))
@@ -394,6 +452,12 @@ func add_snapshot(tick: int, snapshot: Dictionary) -> void:
 	_energy_bar.max_value = snapshot["energie_max"]
 	_energy_bar.value = _energy
 	_energy_label.text = "Énergie : %d / %d" % [int(_energy), int(snapshot["energie_max"])]
+	if spectator:
+		_energy_label.text = "%s : %d / %d" % [_names[0], int(_energy), int(snapshot["energie_max"])]
+		_top_energy_bar.max_value = snapshot["energie_max_adverse"]
+		_top_energy_bar.value = snapshot["energie_adverse"]
+		_top_energy_label.text = "%s : %d / %d" % [_names[1],
+				int(snapshot["energie_adverse"]), int(snapshot["energie_max_adverse"])]
 	for character_name in _buttons:
 		var affordable: bool = _energy >= _costs[character_name]
 		_buttons[character_name].modulate = Color.WHITE if affordable else Color(1, 1, 1, 0.45)
@@ -407,7 +471,8 @@ func _process(delta: float) -> void:
 	_since_snapshot += delta
 	if _since_snapshot > 1.5 and not _waiting:
 		_waiting = true
-		show_message("Partie suspendue, en attente du serveur ou de l'adversaire…")
+		show_message("Partie suspendue, en attente du serveur ou d'un joueur…" if spectator
+				else "Partie suspendue, en attente du serveur ou de l'adversaire…")
 
 
 func camp() -> String:
@@ -420,7 +485,7 @@ func disallow_replay() -> void:
 
 # Bouton « retour » d'Android.
 func go_back() -> void:
-	if _playing:
+	if _playing and not spectator:
 		_confirm.popup_centered()
 	else:
 		leave_requested.emit()
@@ -493,7 +558,7 @@ func _select(character_name: String) -> void:
 
 
 func _on_terrain_clicked(position_terrain: Vector2) -> void:
-	if not _playing:
+	if spectator or not _playing:
 		return
 	if _selected == "":
 		show_message("Choisissez d'abord un personnage")

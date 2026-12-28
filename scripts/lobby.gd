@@ -24,7 +24,9 @@ var room: DuelRoom
 var choice: ModeChoice
 var servers: ServerList
 var code_input: LineEdit
-var _mode := "" # "solo" ou "duel" ; vide sur le formulaire et l'écran du choix
+var _mode := "" # "solo", "duel" ou "spectacle" ; vide sur le formulaire et l'écran du choix
+var _watched_id := "" # salon regardé
+var _watched_closed := false # le serveur nous en a déjà sortis
 var _my_id := ""
 var _partie_id := ""
 var _starting := false # solo : salon demandé, partie pas encore commencée
@@ -60,6 +62,7 @@ func _ready() -> void:
 	add_child(room)
 	room.create_requested.connect(func(): api_client.send("creer_salon", {"mode": "duel"}))
 	room.join_requested.connect(func(id: String): api_client.send("rejoindre_salon", {"salon_id": id}))
+	room.watch_requested.connect(_watch)
 	room.ready_requested.connect(func(): api_client.send("pret"))
 	room.leave_salon_requested.connect(_on_leave_salon_requested)
 	room.back_requested.connect(func(): _back_to_choice())
@@ -126,7 +129,32 @@ func _process(delta: float) -> void:
 
 func _request_list() -> void:
 	_list_timer = LIST_DELAY
-	api_client.send("lister_salons")
+	api_client.send("lister_salons", {"avec_regardables": true})
+
+
+func _watch(salon_id: String) -> void:
+	_mode = "spectacle"
+	_watched_id = salon_id
+	_watched_closed = false
+	_partie_id = ""
+	room.salon_id = salon_id # la liste n'est plus rafraîchie
+	room.show_message("")
+	api_client.send("regarder_salon", {"salon_id": salon_id})
+
+
+# Retour à la liste des salons, depuis un salon regardé.
+func _stop_watching(message := "") -> void:
+	if not _watched_closed:
+		api_client.send("quitter_salon")
+	_mode = "duel"
+	_watched_id = ""
+	_partie_id = ""
+	api_client.expect_traffic = false
+	DisplayServer.screen_set_keep_on(false)
+	room.show_message(message)
+	room.show_list([])
+	_show_only(room)
+	_request_list()
 
 
 func _on_server_chosen(server: Dictionary) -> void:
@@ -231,7 +259,12 @@ func _on_connection_lost() -> void:
 func _on_connection_resumed() -> void:
 	choice.set_busy(false)
 	_notify("Connexion rétablie")
-	if _partie_id != "":
+	if _mode == "spectacle":
+		# Se réabonner : le salon a pu changer, ou fermer, pendant la coupure.
+		api_client.send("quitter_salon")
+		_partie_id = ""
+		api_client.send("regarder_salon", {"salon_id": _watched_id})
+	elif _partie_id != "":
 		api_client.send("resync_request", {}, _partie_id)
 	elif choice.visible and _starting:
 		# La réponse attendue a pu se perdre : on repart du choix.
@@ -258,7 +291,8 @@ func _on_message(message: Dictionary) -> void:
 		"salon":
 			_on_salon(payload.get("salon", {}))
 		"debut_partie":
-			if _mode == "":
+			# Un « debut_partie » en retard, après avoir cessé de regarder, est ignoré.
+			if _mode == "" or payload.get("spectateur", false) != (_mode == "spectacle"):
 				return
 			_starting = false
 			_partie_id = message["partie_id"]
@@ -267,14 +301,16 @@ func _on_message(message: Dictionary) -> void:
 			if _mode == "solo":
 				opponent_name = "IA (%s)" % DIFFICULTIES[choice.difficulty.selected].to_upper()
 			game.reactions_enabled = _mode == "duel"
-			game.set_players(_my_name, opponent_name)
+			if _mode != "spectacle":
+				game.set_players(_my_name, opponent_name)
 			game.start(payload)
 			if api_client.contract_warning != "":
 				game.show_message(api_client.contract_warning)
 			_show_only(game)
 			DisplayServer.screen_set_keep_on(true)
 		"snapshot":
-			game.add_snapshot(int(message["tick"]), payload)
+			if message.get("partie_id") == _partie_id:
+				game.add_snapshot(int(message["tick"]), payload)
 		"game_event":
 			if payload["event_type"] == "reaction":
 				var data: Dictionary = payload["data"]
@@ -289,7 +325,12 @@ func _on_message(message: Dictionary) -> void:
 				_on_finished(payload)
 		"refus":
 			var text: String = payload.get("message", payload.get("code", "Refus"))
-			if payload.get("code") == "serveur_complet":
+			if _mode == "spectacle":
+				# « pas_dans_un_salon » répond au départ qui précède un réabonnement.
+				if payload.get("code") != "pas_dans_un_salon":
+					_watched_closed = true
+					_stop_watching(text)
+			elif payload.get("code") == "serveur_complet":
 				api_client.send("quitter_salon") # le salon ne pourrait pas démarrer
 				_back_to_choice(text)
 			elif game.visible:
@@ -302,7 +343,41 @@ func _on_message(message: Dictionary) -> void:
 				_back_to_choice(text)
 
 
+func _on_watched_salon(salon: Dictionary) -> void:
+	if salon.get("salon_id") != _watched_id:
+		return
+	var names := ["", ""]
+	for participant in salon.get("participants", []):
+		names[0 if participant["camp"] == "A" else 1] = participant["pseudo"]
+	game.set_spectators(int(salon.get("spectateurs", 0)))
+	# Les noms restent ceux de la partie affichée quand un joueur s'en va.
+	if names[0] != "" and names[1] != "":
+		game.set_watched_players(names[0], names[1])
+
+	var status: String = salon.get("statut", "")
+	if status == "ferme":
+		_watched_closed = true
+		if game.visible:
+			game.show_message("Le salon a fermé")
+		else:
+			_stop_watching("Le salon a fermé")
+		return
+	if status != "attente":
+		return
+	if _partie_id != "":
+		_partie_id = ""
+		api_client.expect_traffic = false
+		game.finish("Partie terminée", false)
+	if game.visible:
+		game.show_message("Un joueur est parti" if "" in names else "En attente de la revanche…")
+	else:
+		room.show_watched(salon)
+
+
 func _on_salon(salon: Dictionary) -> void:
+	if _mode == "spectacle":
+		_on_watched_salon(salon)
+		return
 	# Mise à jour tardive d'un salon déjà quitté.
 	if salon.get("mode") != _mode:
 		return
@@ -315,6 +390,7 @@ func _on_salon(salon: Dictionary) -> void:
 			opponent = participant
 	if not me.is_empty():
 		_my_name = me["pseudo"]
+		game.set_spectators(int(salon.get("spectateurs", 0)))
 	if not opponent.is_empty():
 		_opponent_name = opponent["pseudo"]
 	# Réponse à « quitter_salon » : je n'y suis plus.
@@ -352,9 +428,18 @@ func _on_finished(payload: Dictionary) -> void:
 	if not payload.get("egalite", false):
 		outcome = "victoire" if payload.get("vainqueur") == game.camp() else "defaite"
 	var title: String = {"victoire": "VICTOIRE !", "defaite": "DÉFAITE", "egalite": "ÉGALITÉ"}[outcome]
+	if game.spectator:
+		title = _winner_title(payload)
+		outcome = ""
 	_partie_id = ""
 	api_client.expect_traffic = false
 	game.finish(title, false, outcome) # « Rejouer » s'active à la réception du salon
+
+
+func _winner_title(payload: Dictionary) -> String:
+	if payload.get("egalite", false):
+		return "ÉGALITÉ"
+	return "Victoire de " + game.watched_name(payload.get("vainqueur", "A"))
 
 
 func _on_replay_requested() -> void:
@@ -376,12 +461,18 @@ func _on_deploy_requested(personnage: String, position_terrain: Vector2) -> void
 
 
 func _on_leave_salon_requested() -> void:
+	if _mode == "spectacle":
+		_stop_watching()
+		return
 	api_client.send("quitter_salon")
 	room.show_list([])
 	_request_list()
 
 
 func _on_leave_requested() -> void:
+	if _mode == "spectacle":
+		_stop_watching()
+		return
 	api_client.send("quitter_salon")
 	_back_to_choice()
 
