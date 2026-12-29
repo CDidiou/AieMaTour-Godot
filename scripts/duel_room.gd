@@ -2,6 +2,7 @@ extends Control
 # Salons du duel : liste, puis attente de l'adversaire. Le parent parle au serveur.
 
 const ThemeStore := preload("res://scripts/theme_store.gd")
+const UNRANKED_TEXT := "Un invité joue : ce duel ne compte pas dans les statistiques."
 
 signal create_requested()
 signal join_requested(salon_id: String)
@@ -111,6 +112,7 @@ func show_salon(salon: Dictionary, my_id: String) -> void:
 		var waiting := _label(20)
 		waiting.text = "En attente d'un second joueur…"
 		_content.add_child(waiting)
+	_add_ranking_notice(salon)
 	_add_spectators(salon)
 	_main.disabled = me_ready
 
@@ -130,7 +132,18 @@ func show_watched(salon: Dictionary) -> void:
 	var waiting := _label(20)
 	waiting.text = "Vous regardez : en attente de la partie…"
 	_content.add_child(waiting)
+	_add_ranking_notice(salon)
 	_add_spectators(salon)
+
+
+# Dit avant le début : un duel ne compte qu'entre deux comptes.
+func _add_ranking_notice(salon: Dictionary) -> void:
+	if salon.get("mode") != "duel" \
+			or salon["participants"].all(func(p): return p.get("compte", false)):
+		return
+	var line := _label(18)
+	line.text = UNRANKED_TEXT
+	_content.add_child(line)
 
 
 func _add_spectators(salon: Dictionary) -> void:

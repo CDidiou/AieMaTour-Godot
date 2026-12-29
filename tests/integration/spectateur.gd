@@ -34,6 +34,7 @@ func _run() -> void:
 	await _wait("salon créé", func(): return ana.room.salon_id != "")
 	bob.room.join_requested.emit(ana.room.salon_id)
 	await _wait("salon rejoint", func(): return bob.room.salon_id != "")
+	_check(_has_line(bob, bob.room.UNRANKED_TEXT), "le duel entre invités n'est pas signalé")
 
 	# Eve trouve le duel dans la liste et le regarde avant qu'il commence.
 	eve.choice._duel.pressed.emit()
