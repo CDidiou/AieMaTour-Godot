@@ -5,6 +5,8 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+  schedule:
+    - cron: "0 6 * * 1" # les serveurs peuvent changer sans commit ici
   workflow_dispatch:
 
 jobs:
@@ -28,6 +30,16 @@ jobs:
           repository: CDidiou/AieMaTour-Players
           ref: main
           path: players
+
+      - name: Compare the copied contracts with the game server
+        run: |
+          for f in constantes.json ressources.json catalogue.json examples; do
+            diff -r --strip-trailing-cr "server/contracts/$f" "contracts/$f" || status=1
+          done
+          if [ -n "$status" ]; then
+            echo "::error::contracts/ diffère de aiematour/contracts : recopier la référence."
+            exit 1
+          fi
 
       - name: Set up Python
         uses: actions/setup-python@v6
