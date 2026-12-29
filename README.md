@@ -35,29 +35,22 @@ Le client Godot ne doit pas décider lui-même des résultats des actions de jeu
 
 ## 🌐 Communication réseau
 
-Le client utilise le protocole **VP1.0**, avec des messages JSON échangés via WebSocket.
+Le client utilise le protocole **2.0**, avec des messages JSON échangés via WebSocket.
 
 ### Connexions
 
-Un seul serveur, `aiematour-serveur`, sert le solo et le duel. L'adresse est saisie une fois et mémorisée ; le choix solo ou duel vient après la connexion.
+Le client ne cherche pas les serveurs de jeu : il les demande au **serveur de joueurs** ([AieMaTour-Players](https://github.com/CDidiou/AieMaTour-Players)). On saisit son adresse une fois (`http://<machine>:8780`, ou `https://…` par Internet), puis « Jouer en invité ». Le serveur de joueurs répond avec les serveurs de jeu, leurs adresses et un ticket ; le pseudo (`Invité-1234`) est attribué par le serveur de jeu.
 
-| Client | Adresse | Port |
-|---|---|---:|
-| Sur le PC du serveur | `127.0.0.1` | `8765` |
-| Autre appareil (LAN) | Adresse IP locale du serveur | `8765` |
+Le code d'accès n'est nécessaire que pour jouer par Internet. Sur Android, l'export doit déclarer la permission `INTERNET`.
 
-L'écran de connexion cherche les serveurs du réseau local (UDP 8765) et les liste : toucher une ligne remplit l'adresse et le port. La saisie manuelle reste possible. Sur Android, l'export doit déclarer les permissions `INTERNET` et `CHANGE_WIFI_MULTICAST_STATE`.
-
-Dans la liste des salons d'un duel, « Regarder » permet de suivre la partie des autres, sans y jouer. Il faut un serveur V6 : mettre le serveur à jour avant le client.
+Dans la liste des salons d'un duel, « Regarder » permet de suivre la partie des autres, sans y jouer.
 
-Par Internet, saisir l'adresse complète `wss://nom-de-domaine` (le port est ignoré) et le code d'accès du serveur. Voir `docs/deployment/deployment.md` du dépôt serveur.
+Le processus suit cet ordre :
 
-Le processus d'authentification suit cet ordre :
-
-1. `hello` : présentation du client et de sa version de protocole.
-2. `welcome` : validation de la compatibilité par le serveur.
-3. `connexion` : identification du joueur.
-4. `connecte` : confirmation de l'authentification.
+1. `POST /v1/tickets` auprès du serveur de joueurs : ticket et adresses.
+2. `hello` puis `welcome` : compatibilité des versions.
+3. `connexion` : présentation du ticket (et du code), ou du jeton de reprise.
+4. `connecte` : pseudo et jeton de reprise.
 
 Les échanges utilisent des trames WebSocket texte contenant du JSON UTF-8.
 

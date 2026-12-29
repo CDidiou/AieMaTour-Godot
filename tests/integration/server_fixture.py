@@ -6,11 +6,13 @@ sont adaptés pour que le Golem du client atteigne rapidement la tour adverse.
 from __future__ import annotations
 
 import asyncio
+from pathlib import Path
 
 from aiematour.common.camp import Camp
 from aiematour.server.engine.parameters import ParametresCamp
 from aiematour.server.engine.rules import Partie, Regles
 from aiematour.server.game_manager import GestionnaireParties
+from aiematour.server.reseau.tickets import VerificateurTickets, charger_cles
 from aiematour.server.websocket_server import ServeurWebSocket
 
 
@@ -54,6 +56,8 @@ async def main() -> None:
         port=8767,
         parties=FastMatchManager(),
         nom_serveur="AieMaTour-CI-FastMatch",
+        # Lancé depuis le dossier du serveur, comme « aiematour-serveur ».
+        tickets=VerificateurTickets("maison", charger_cles(Path("config/cles"))),
     )
     await server.demarrer()
 

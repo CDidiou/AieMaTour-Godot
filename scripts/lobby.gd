@@ -5,6 +5,7 @@ const GameView := preload("res://scripts/game/game_view.gd")
 const DuelRoom := preload("res://scripts/duel_room.gd")
 const ModeChoice := preload("res://scripts/mode_choice.gd")
 const ServerList := preload("res://scripts/server_list.gd")
+const PlayersClient := preload("res://scripts/network/players_client.gd")
 const ThemeStore := preload("res://scripts/theme_store.gd")
 const PREFS_PATH := "user://client.cfg"
 const DIFFICULTIES := ["decouverte", "facile", "normal", "difficile", "expert"]
@@ -14,15 +15,16 @@ const LIST_DELAY := 2.0 # secondes entre deux demandes de la liste des salons
 @onready var api_client = $ApiClient
 @onready var statut: Label = $MenuPrincipal/Statut
 @onready var menu: Control = $MenuPrincipal
-@onready var pseudo_input: LineEdit = $MenuPrincipal/CentreFormulaire/Formulaire/Pseudo
-@onready var address_input: LineEdit = $MenuPrincipal/CentreFormulaire/Formulaire/Adresse
-@onready var port_input: LineEdit = $MenuPrincipal/CentreFormulaire/Formulaire/Port
+@onready var players_input: LineEdit = $MenuPrincipal/CentreFormulaire/Formulaire/ServeurJoueurs
 @onready var play_button: Button = $MenuPrincipal/CentreBoutons/Boutons/BoutonConnexion
 
 var game: GameView
 var room: DuelRoom
 var choice: ModeChoice
 var servers: ServerList
+var players: PlayersClient
+var _players_url := "" # serveur de joueurs dont vient la liste affichée
+var _wants_to_play := false # « Jouer » touché : le ticket suit la liste
 var code_input: LineEdit
 var _mode := "" # "solo", "duel" ou "spectacle" ; vide sur le formulaire et l'écran du choix
 var _watched_id := "" # salon regardé
@@ -81,24 +83,25 @@ func _ready() -> void:
 	code_input.max_length = 128
 	code_input.secret = true
 	code_input.placeholder_text = "par Internet seulement"
-	address_input.get_parent().add_child(code_label)
-	address_input.get_parent().add_child(code_input)
-	address_input.text_changed.connect(func(_text: String): _update_port_state())
+	players_input.get_parent().add_child(code_label)
+	players_input.get_parent().add_child(code_input)
+	players_input.text_changed.connect(func(_text: String): _forget_servers())
+
+	players = PlayersClient.new()
+	add_child(players)
+	players.servers_received.connect(_on_servers_received)
+	players.ticket_received.connect(_on_ticket_received)
+	players.failed.connect(_on_players_failed)
 
 	servers = ServerList.new()
 	menu.add_child(servers)
 	menu.move_child(servers, $MenuPrincipal/CentreFormulaire.get_index() + 1)
-	servers.server_chosen.connect(_on_server_chosen)
-	servers.single_server_found.connect(func(server: Dictionary):
-		# Ne remplace jamais une adresse déjà saisie ou mémorisée.
-		if address_input.text.strip_edges() == "":
-			_on_server_chosen(server))
+	servers.refresh_requested.connect(_refresh_servers)
 
 	for label in DIFFICULTY_LABELS:
 		choice.difficulty.add_item(label)
 	_load_prefs()
-	_update_port_state()
-	servers.search()
+	_refresh_servers()
 	# Le bouton « retour » d'Android ne doit pas fermer l'application en pleine partie.
 	get_tree().quit_on_go_back = false
 
@@ -157,49 +160,80 @@ func _stop_watching(message := "") -> void:
 	_request_list()
 
 
-func _on_server_chosen(server: Dictionary) -> void:
-	address_input.text = server["adresse"]
-	port_input.text = str(server["port"])
-	_update_port_state()
-	statut.text = "Serveur choisi : " + server["nom"]
+# La liste affichée ne vaut plus rien pour une autre adresse.
+func _forget_servers() -> void:
+	players.cancel()
+	_players_url = ""
+	_wants_to_play = false
+	play_button.disabled = false
+	servers.clear()
 
 
-# Une adresse complète (« wss://… », par un proxy) est prise telle quelle, sans
-# le port ; sinon connexion directe en « ws:// ». Vide si la saisie est invalide.
-static func server_url(address: String, port: String) -> String:
-	if address.contains("://"):
-		var scheme := address.get_slice("://", 0).to_lower()
-		var rest := address.substr(scheme.length() + 3)
-		if scheme not in ["ws", "wss"] or rest == "":
-			return ""
-		return scheme + "://" + rest
-	if address == "" or not port.is_valid_int() or int(port) < 1 or int(port) > 65535:
-		return ""
-	return "ws://%s:%s" % [address, port]
-
-
-func _update_port_state() -> void:
-	port_input.editable = not address_input.text.contains("://")
+func _refresh_servers() -> void:
+	var url := PlayersClient.normalize(players_input.text)
+	_forget_servers()
+	if url == "":
+		servers.clear("Saisissez l'adresse du serveur de joueurs")
+		return
+	_players_url = url
+	servers.clear("Recherche des serveurs de jeu…")
+	players.list_servers(url)
 
 
 func _on_bouton_connexion_pressed() -> void:
-	var player := pseudo_input.text.strip_edges()
-	var address := address_input.text.strip_edges()
-	var port := port_input.text.strip_edges()
-
-	var url := server_url(address, port)
-	if player == "" or url == "":
-		statut.text = "Pseudo, adresse ou port invalide"
+	var url := PlayersClient.normalize(players_input.text)
+	if url == "":
+		statut.text = "Adresse du serveur de joueurs invalide"
 		return
 
 	_save_prefs()
-	servers.stop()
+	if url != _players_url or servers.selected().is_empty():
+		# Pas encore de liste, ou rien de choisi : on la (re)demande d'abord.
+		_refresh_servers()
+		_wants_to_play = true
+		play_button.disabled = true
+		statut.text = "Recherche des serveurs de jeu…"
+		return
+	_ask_ticket()
+
+
+func _ask_ticket() -> void:
+	_wants_to_play = false
 	play_button.disabled = true
+	_save_prefs()
+	statut.text = "Demande d'un ticket…"
+	players.request_ticket(_players_url, servers.selected()["instance_id"])
+
+
+func _on_servers_received(list: Array) -> void:
+	servers.show_servers(list)
+	if not _wants_to_play:
+		return
+	_wants_to_play = false
+	if not servers.selected().is_empty():
+		_ask_ticket()
+		return
+	play_button.disabled = false
+	statut.text = "Choisissez un serveur de jeu" if not list.is_empty() \
+			else "Aucun serveur de jeu disponible"
+
+
+func _on_ticket_received(ticket: String, addresses: Array) -> void:
 	api_client.access_code = code_input.text.strip_edges()
-	api_client.connect_to_server(url, player)
+	api_client.connect_to_server(addresses, ticket)
+
+
+func _on_players_failed(message: String) -> void:
+	_wants_to_play = false
+	play_button.disabled = false
+	statut.text = message
+	if servers.selected().is_empty():
+		_players_url = ""
+		servers.clear()
 
 
 func _on_bouton_retour_pressed() -> void:
+	players.cancel()
 	api_client.disconnect_from_server()
 	get_tree().change_scene_to_file("res://scenes/Main.tscn")
 
@@ -211,7 +245,8 @@ func _on_status_changed(message: String) -> void:
 func _on_authenticated(profile: Dictionary) -> void:
 	_my_id = profile.get("joueur_id", "")
 	choice.show_versions(api_client.client_version().trim_prefix("godot-"), api_client.server_version)
-	_back_to_choice(api_client.contract_warning)
+	var welcome := "Vous jouez sous le nom " + str(profile.get("pseudo", "?"))
+	_back_to_choice(api_client.contract_warning if api_client.contract_warning != "" else welcome)
 
 
 func _on_solo_requested() -> void:
@@ -490,30 +525,26 @@ func _back_to_form(message: String) -> void:
 	_show_only(menu)
 	play_button.disabled = false
 	statut.text = message
-	servers.search()
 	DisplayServer.screen_set_keep_on(false)
 
 
 func _load_prefs() -> void:
 	var prefs := ConfigFile.new()
 	prefs.load(PREFS_PATH) # absent au premier lancement : valeurs par défaut
-	# Sur téléphone, le serveur est sur un PC.
+	# Sur téléphone, le serveur de joueurs est sur une autre machine.
 	var mobile := OS.has_feature("mobile")
-	pseudo_input.text = prefs.get_value("connexion", "pseudo", "Mobile" if mobile else "PC")
-	# Jusqu'à la V4, solo et duel avaient chacun leur adresse : celle du duel est reprise.
-	address_input.text = prefs.get_value("serveur", "adresse",
-			prefs.get_value("duel", "adresse", "" if mobile else "127.0.0.1"))
-	port_input.text = prefs.get_value("serveur", "port", prefs.get_value("duel", "port", "8765"))
+	players_input.text = prefs.get_value("joueurs", "adresse",
+			"" if mobile else "http://127.0.0.1:%d" % PlayersClient.DEFAULT_PORT)
 	code_input.text = prefs.get_value("serveur", "code", "")
+	servers.selected_id = prefs.get_value("joueurs", "instance", "")
 	choice.difficulty.select(clampi(prefs.get_value("connexion", "difficulte", 2), 0, DIFFICULTIES.size() - 1))
 
 
 func _save_prefs() -> void:
 	var prefs := ConfigFile.new()
 	prefs.load(PREFS_PATH)
-	prefs.set_value("connexion", "pseudo", pseudo_input.text.strip_edges())
-	prefs.set_value("serveur", "adresse", address_input.text.strip_edges())
-	prefs.set_value("serveur", "port", port_input.text.strip_edges())
+	prefs.set_value("joueurs", "adresse", players_input.text.strip_edges())
+	prefs.set_value("joueurs", "instance", servers.selected_id)
 	prefs.set_value("serveur", "code", code_input.text.strip_edges())
 	prefs.save(PREFS_PATH)
 

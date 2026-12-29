@@ -1,6 +1,7 @@
 extends SceneTree
 # Parcours V6 sur la vraie scène : deux joueurs en duel et un spectateur.
-# Demande un « aiematour-serveur » V6 sur 127.0.0.1:8765.
+# Demande un « aiematour-serveur » sur 127.0.0.1:8765 et un « aiematour-joueurs »
+# sur 127.0.0.1:8780 qui l'annonce.
 # Avec « -- --captures=DOSSIER » (affichage requis), enregistre les écrans du spectacle.
 
 const LobbyScene := preload("res://scenes/lobby/Lobby.tscn")
@@ -18,11 +19,14 @@ func _initialize() -> void:
 
 
 func _run() -> void:
-	var ana = await _connect("Ana")
-	var bob = await _connect("Bob")
-	var eve = await _connect("Eve")
+	var ana = await _connect()
+	var bob = await _connect()
+	var eve = await _connect()
 	if _failed:
 		return
+	var ana_name: String = ana.get_meta("pseudo")
+	var bob_name: String = bob.get_meta("pseudo")
+	var watch_label := "Regarder %s - %s" % [ana_name, bob_name]
 
 	ana.choice._duel.pressed.emit()
 	bob.choice._duel.pressed.emit()
@@ -33,9 +37,9 @@ func _run() -> void:
 
 	# Eve trouve le duel dans la liste et le regarde avant qu'il commence.
 	eve.choice._duel.pressed.emit()
-	await _wait("duel proposé", func(): return _entry(eve, "Regarder Ana - Bob") != null)
+	await _wait("duel proposé", func(): return _entry(eve, watch_label) != null)
 	await _capture(eve, "liste")
-	_entry(eve, "Regarder Ana - Bob").pressed.emit()
+	_entry(eve, watch_label).pressed.emit()
 	await _wait("salon regardé", func(): return not eve.room._main.visible)
 	await _wait("compteur au salon", func(): return _has_line(ana, "Spectateurs : 1"))
 	await _capture(eve, "attente")
@@ -45,8 +49,8 @@ func _run() -> void:
 	await _wait("spectacle", func(): return eve.game.visible and eve.game._energy > 0.0)
 	_check(eve.game.spectator and not eve.game._cards.visible, "des cartes chez le spectateur")
 	_check(not eve.game._reaction_row.visible, "des réactions chez le spectateur")
-	_check("Ana" in eve.game._player_label.text and "Bob" in eve.game._opponent_label.text, "noms")
-	_check("Bob : " in eve.game._top_energy_label.text, "énergie du camp B absente")
+	_check(ana_name in eve.game._player_label.text and bob_name in eve.game._opponent_label.text, "noms")
+	_check(bob_name + " : " in eve.game._top_energy_label.text, "énergie du camp B absente")
 	_check(ana.game._spectators.visible and not ana.game.spectator, "compteur absent chez le joueur")
 
 	await _wait("énergie de Bob", func(): return bob.game._energy >= bob.game._costs["Golem"])
@@ -64,7 +68,7 @@ func _run() -> void:
 
 	ana.game.abandon_requested.emit()
 	await _wait("fin vue", func(): return not eve.game._playing)
-	_check(eve.game._end_title.text == "Victoire de Bob", "titre : " + eve.game._end_title.text)
+	_check(eve.game._end_title.text == "Victoire de " + bob_name, "titre : " + eve.game._end_title.text)
 	_check(not eve.game._replay.visible, "« Rejouer » proposé au spectateur")
 	await create_timer(0.3).timeout
 	await _capture(eve, "fin")
@@ -81,8 +85,8 @@ func _run() -> void:
 	await _wait("compteur à zéro", func(): return not ana.game._spectators.visible)
 
 	# Retour, puis les deux joueurs partent : le salon ferme sous le spectateur.
-	await _wait("duel encore proposé", func(): return _entry(eve, "Regarder Ana - Bob") != null)
-	_entry(eve, "Regarder Ana - Bob").pressed.emit()
+	await _wait("duel encore proposé", func(): return _entry(eve, watch_label) != null)
+	_entry(eve, watch_label).pressed.emit()
 	await _wait("spectacle repris", func(): return eve.game.visible and eve.game._playing)
 	ana.game.abandon_requested.emit()
 	await _wait("seconde fin", func(): return not eve.game._playing and not ana.game._playing)
@@ -99,15 +103,16 @@ func _run() -> void:
 		quit(0)
 
 
-func _connect(pseudo: String):
+# Un invité, par le serveur de joueurs ; son pseudo imposé est gardé dans « pseudo ».
+func _connect():
 	var lobby = LobbyScene.instantiate()
 	root.add_child(lobby)
 	await process_frame
-	lobby.pseudo_input.text = pseudo
-	lobby.address_input.text = "127.0.0.1"
-	lobby.port_input.text = "8765"
+	lobby.api_client.authenticated.connect(func(profile: Dictionary):
+		lobby.set_meta("pseudo", profile["pseudo"]))
+	lobby.players_input.text = "127.0.0.1"
 	lobby.play_button.pressed.emit()
-	await _wait("connexion de " + pseudo, func(): return lobby.choice.visible)
+	await _wait("connexion d'un invité", func(): return lobby.choice.visible)
 	return lobby
 
 

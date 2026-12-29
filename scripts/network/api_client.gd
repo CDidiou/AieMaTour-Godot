@@ -8,10 +8,11 @@ signal connection_lost() # une reprise est tentée
 signal connection_resumed()
 signal message_received(message: Dictionary)
 
-const PROTOCOL_VERSION := "1.0"
+const PROTOCOL_VERSION := "2.0"
 const CONTRACT_PATH := "res://contracts/constantes.json"
 const RESUME_WINDOW := 60.0 # secondes, comme le serveur
 const RETRY_DELAY := 2.0
+const ATTEMPT_TIMEOUT := 5.0 # par adresse, avant d'essayer la suivante
 # Fermetures sans reprise : message ou version refusés, jeton refusé, session reprise ailleurs.
 const FINAL_CLOSE_CODES := [1002, 1008, 4001]
 # Champs du payload que le client lit sans repli, et leur type.
@@ -30,13 +31,16 @@ const PING_DELAY := 2.0
 const SILENCE_MAX := 7.0 # sans même un « pong », la liaison est morte
 
 var socket := WebSocketPeer.new()
-var pseudo := "Alice"
-var access_code := "" # demandé par un serveur protégé ; vide sinon
+var access_code := "" # demandé aux invités venant d'Internet ; vide sinon
 var contract_warning := ""
 var server_version := "" # annoncée par « welcome »
 var expect_traffic := false # vrai pendant une partie : ping et détection du silence
 
 var _url := ""
+var _urls: Array = [] # adresses pas encore essayées
+var _ticket := "" # sert une fois ; la reprise utilise le jeton
+var _connecting := false # tant que « welcome » n'est pas arrivé
+var _attempt_left := 0.0
 var _active := false
 var _closing := false
 var _hello_sent := false
@@ -55,15 +59,25 @@ static func client_version() -> String:
 	return "godot-" + str(ProjectSettings.get_setting("application/config/version", "inconnue"))
 
 
-func connect_to_server(url: String, player_name: String) -> void:
-	pseudo = player_name
-	_url = url
+# Essaie les adresses dans l'ordre ; le ticket vient du serveur de joueurs.
+func connect_to_server(urls: Array, ticket: String) -> void:
+	_urls = urls.duplicate()
+	_ticket = ticket
 	_token = ""
 	_resuming = false
 	contract_warning = ""
-	status_changed.emit("Connexion à " + url)
-	if not _open_socket():
-		_fail("Adresse invalide : " + url)
+	_try_next_address()
+
+
+func _try_next_address() -> void:
+	while not _urls.is_empty():
+		_url = _urls.pop_front()
+		status_changed.emit("Connexion à " + _url)
+		if _open_socket():
+			_connecting = true
+			_attempt_left = ATTEMPT_TIMEOUT
+			return
+	_fail("Serveur de jeu injoignable")
 
 
 func send(type: String, payload: Dictionary = {}, partie_id := "") -> void:
@@ -84,6 +98,9 @@ func send(type: String, payload: Dictionary = {}, partie_id := "") -> void:
 
 
 func disconnect_from_server() -> void:
+	_connecting = false
+	_urls = []
+	_ticket = ""
 	_token = ""
 	_resuming = false
 	_authenticated = false
@@ -119,16 +136,20 @@ func _process(delta: float) -> void:
 	if not _active:
 		return
 
+	if _connecting:
+		_attempt_left -= delta
+		if _attempt_left <= 0.0:
+			socket.close()
+			_try_next_address()
+			return
+
 	socket.poll()
 	var state := socket.get_ready_state()
 
 	if state == WebSocketPeer.STATE_OPEN:
 		if not _hello_sent:
 			_hello_sent = true
-			var hello := {"version_client": client_version()}
-			if access_code != "":
-				hello["code_acces"] = access_code
-			send("hello", hello)
+			send("hello", {"version_client": client_version()})
 
 		# Au retour d'arrière-plan, plusieurs secondes de messages arrivent d'un coup.
 		if socket.get_available_packet_count() > 0:
@@ -158,7 +179,9 @@ func _process(delta: float) -> void:
 		if _closing:
 			return
 		var code := socket.get_close_code()
-		if code in FINAL_CLOSE_CODES:
+		if _connecting and code not in FINAL_CLOSE_CODES:
+			_try_next_address()
+		elif code in FINAL_CLOSE_CODES:
 			_fail("Session fermée par le serveur (%d)" % code)
 		elif _token != "":
 			_lost()
@@ -181,6 +204,8 @@ func _lost() -> void:
 func _fail(message: String) -> void:
 	_active = false
 	_resuming = false
+	_connecting = false
+	_urls = []
 	_token = ""
 	expect_traffic = false
 	socket.close()
@@ -240,6 +265,8 @@ func _envelope_problem(message: Variant) -> String:
 
 
 func _handle_welcome(payload: Dictionary) -> void:
+	_connecting = false
+	_urls = []
 	if not payload.get("version_acceptee", false):
 		_fail("Version du protocole refusée")
 		return
@@ -252,15 +279,19 @@ func _handle_welcome(payload: Dictionary) -> void:
 		contract_warning = "ATTENTION : versions de contrat différentes"
 		status_changed.emit(contract_warning)
 
-	var identity := {"pseudo": pseudo}
 	if _token != "":
-		identity["jeton_reprise"] = _token
+		send("connexion", {"jeton_reprise": _token})
+		return
+	var identity := {"ticket": _ticket}
+	if access_code != "":
+		identity["code_acces"] = access_code
 	send("connexion", identity)
 
 
 func _handle_connecte(payload: Dictionary) -> void:
 	_token = payload.get("jeton_reprise", "") # renouvelé à chaque reprise
 	_authenticated = true
+	_ticket = ""
 
 	if _resuming:
 		_resuming = false

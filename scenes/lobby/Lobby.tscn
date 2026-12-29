@@ -56,33 +56,15 @@ theme_override_constants/h_separation = 12
 theme_override_constants/v_separation = 12
 columns = 2
 
-[node name="LibellePseudo" type="Label" parent="MenuPrincipal/CentreFormulaire/Formulaire" unique_id=269693446]
+[node name="LibelleServeurJoueurs" type="Label" parent="MenuPrincipal/CentreFormulaire/Formulaire" unique_id=480651934]
 layout_mode = 2
-text = "Pseudo"
+text = "Joueurs"
 
-[node name="Pseudo" type="LineEdit" parent="MenuPrincipal/CentreFormulaire/Formulaire" unique_id=30204977]
+[node name="ServeurJoueurs" type="LineEdit" parent="MenuPrincipal/CentreFormulaire/Formulaire" unique_id=346466468]
 custom_minimum_size = Vector2(220, 44)
 layout_mode = 2
-max_length = 32
-
-[node name="LibelleAdresse" type="Label" parent="MenuPrincipal/CentreFormulaire/Formulaire" unique_id=480651934]
-layout_mode = 2
-text = "Adresse"
-
-[node name="Adresse" type="LineEdit" parent="MenuPrincipal/CentreFormulaire/Formulaire" unique_id=346466468]
-custom_minimum_size = Vector2(220, 44)
-layout_mode = 2
-placeholder_text = "192.168.1.20"
+placeholder_text = "http://192.168.1.20:8780"
 virtual_keyboard_type = 7
-
-[node name="LibellePort" type="Label" parent="MenuPrincipal/CentreFormulaire/Formulaire" unique_id=810182504]
-layout_mode = 2
-text = "Port"
-
-[node name="Port" type="LineEdit" parent="MenuPrincipal/CentreFormulaire/Formulaire" unique_id=1133021476]
-custom_minimum_size = Vector2(220, 44)
-layout_mode = 2
-virtual_keyboard_type = 2
 
 [node name="CentreBoutons" type="CenterContainer" parent="MenuPrincipal" unique_id=828149756]
 layout_mode = 2
@@ -95,7 +77,7 @@ theme_override_constants/separation = 16
 custom_minimum_size = Vector2(280, 60)
 layout_mode = 2
 theme_override_font_sizes/font_size = 28
-text = "Se connecter"
+text = "Jouer en invité"
 
 [node name="BoutonRetour" type="Button" parent="MenuPrincipal/CentreBoutons/Boutons" unique_id=2106857187]
 custom_minimum_size = Vector2(280, 60)

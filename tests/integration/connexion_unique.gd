@@ -1,8 +1,10 @@
 extends SceneTree
 # Parcours V5 sur la vraie scène : connexion, solo, retour au choix, duel à deux, puis solo,
-# sans reconnexion. Demande un « aiematour-serveur » sur 127.0.0.1:8765.
+# sans reconnexion. Demande un « aiematour-serveur » sur 127.0.0.1:8765 et un
+# « aiematour-joueurs » sur 127.0.0.1:8780 qui l'annonce.
 
 const LobbyScene := preload("res://scenes/lobby/Lobby.tscn")
+const PlayersClient := preload("res://scripts/network/players_client.gd")
 const TIMEOUT_MS := 15000
 
 var _failed := false
@@ -13,8 +15,9 @@ func _initialize() -> void:
 
 
 func _run() -> void:
-	var player = await _connect("Alice")
-	var other = await _connect("Bob")
+	_check_addresses()
+	var player = await _connect()
+	var other = await _connect()
 	if _failed:
 		return
 	var identity: String = player._my_id
@@ -39,7 +42,7 @@ func _run() -> void:
 	other.room._main.pressed.emit()
 	await _wait("duel démarré", func(): return player.game._playing and other.game._playing)
 	_check(player.game.reactions_enabled, "réactions absentes en duel")
-	_check("Bob" in player.game._opponent_label.text, "nom de l'adversaire absent")
+	_check(other.get_meta("pseudo") in player.game._opponent_label.text, "nom de l'adversaire absent")
 	player.game.abandon_requested.emit()
 	await _wait("fin du duel", func(): return not player.game._playing and not other.game._playing)
 	player.game.leave_requested.emit()
@@ -82,16 +85,26 @@ func _run() -> void:
 		quit(0)
 
 
-func _connect(pseudo: String):
+# Un invité, par le serveur de joueurs ; son pseudo imposé est gardé dans « pseudo ».
+func _connect():
 	var lobby = LobbyScene.instantiate()
 	root.add_child(lobby)
 	await process_frame
-	lobby.pseudo_input.text = pseudo
-	lobby.address_input.text = "127.0.0.1"
-	lobby.port_input.text = "8765"
+	lobby.api_client.authenticated.connect(func(profile: Dictionary):
+		lobby.set_meta("pseudo", profile["pseudo"]))
+	lobby.players_input.text = "127.0.0.1"
 	lobby.play_button.pressed.emit()
-	await _wait("connexion de " + pseudo, func(): return lobby.choice.visible)
+	await _wait("connexion d'un invité", func(): return lobby.choice.visible)
 	return lobby
+
+
+func _check_addresses() -> void:
+	_check(PlayersClient.normalize(" 192.168.1.20 ") == "http://192.168.1.20:8780", "adresse seule")
+	_check(PlayersClient.normalize("pc:9000") == "http://pc:9000", "adresse avec port")
+	_check(PlayersClient.normalize("https://joueurs.example.org/") == "https://joueurs.example.org",
+			"adresse https")
+	_check(PlayersClient.normalize("ws://pc:8765") == "", "schéma refusé")
+	_check(PlayersClient.normalize("") == "", "adresse vide")
 
 
 func _play_solo(lobby) -> void:

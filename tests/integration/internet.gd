@@ -1,10 +1,10 @@
 extends SceneTree
 # Connexion en « wss:// » à travers le proxy : refus sans code, puis partie solo.
-# Demande un serveur protégé derrière Caddy. Variables d'environnement :
-# AIEMATOUR_URL (wss://…) et AIEMATOUR_CODE.
+# Demande un serveur protégé derrière Caddy, et un serveur de joueurs qui annonce
+# son adresse « wss:// ». Variables d'environnement : AIEMATOUR_JOUEURS (adresse du
+# serveur de joueurs) et AIEMATOUR_CODE.
 
 const LobbyScene := preload("res://scenes/lobby/Lobby.tscn")
-const Lobby := preload("res://scripts/lobby.gd")
 const TIMEOUT_MS := 30000
 
 var _failed := false
@@ -15,16 +15,10 @@ func _initialize() -> void:
 
 
 func _run() -> void:
-	_check(Lobby.server_url("192.168.1.20", "8765") == "ws://192.168.1.20:8765", "adresse locale")
-	_check(Lobby.server_url("wss://jeu.example.org", "8765") == "wss://jeu.example.org", "adresse wss")
-	_check(Lobby.server_url("https://jeu.example.org", "8765") == "", "schéma refusé")
-	_check(Lobby.server_url("wss://", "8765") == "", "adresse vide")
-
 	var lobby = LobbyScene.instantiate()
 	root.add_child(lobby)
 	await process_frame
-	lobby.pseudo_input.text = "Internet"
-	lobby.address_input.text = OS.get_environment("AIEMATOUR_URL")
+	lobby.players_input.text = OS.get_environment("AIEMATOUR_JOUEURS")
 	lobby.code_input.text = ""
 	lobby._on_bouton_connexion_pressed()
 	await _wait("refus sans code", func(): return "refusé" in lobby.statut.text)

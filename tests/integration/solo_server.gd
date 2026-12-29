@@ -2,8 +2,12 @@ extends SceneTree
 # Test d'intégration réel : combat Godot -> serveur Python.
 # Le Golem se déplace et détruit la tour adverse ; le serveur doit notifier
 # victoire normale, puis le client teste retour salon, rejeu et reconnexion.
+# Demande « server_fixture.py » (port 8767) et un « aiematour-joueurs » (port 8780).
 
 const ApiClientScript = preload("res://scripts/network/api_client.gd")
+const PlayersClientScript = preload("res://scripts/network/players_client.gd")
+const PLAYERS_URL := "http://127.0.0.1:8780"
+const DEAD_URL := "ws://127.0.0.1:1" # essayée d'abord : le client passe à la suivante
 const SERVER_URL := "ws://127.0.0.1:8767"
 const TIMEOUT_MS := 30000
 
@@ -39,7 +43,12 @@ func _run() -> void:
 	_client.connection_failed.connect(_on_connection_failed)
 	_client.connection_lost.connect(_on_connection_lost)
 	_client.connection_resumed.connect(_on_connection_resumed)
-	_client.connect_to_server(SERVER_URL, "Godot-CI")
+	var players: Node = PlayersClientScript.new()
+	root.add_child(players)
+	players.failed.connect(_fail)
+	players.ticket_received.connect(func(ticket: String, _addresses: Array):
+		_client.connect_to_server([DEAD_URL, SERVER_URL], ticket))
+	players.request_ticket(PLAYERS_URL, "maison")
 
 	var started := Time.get_ticks_msec()
 	while not _done and Time.get_ticks_msec() - started < TIMEOUT_MS:

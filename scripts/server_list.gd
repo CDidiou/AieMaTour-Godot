@@ -1,14 +1,11 @@
 extends VBoxContainer
-# Serveurs trouvés sur le réseau local, sous le formulaire de connexion.
-# Toucher une ligne remplit l'adresse et le port ; la saisie reste possible.
+# Serveurs de jeu proposés par le serveur de joueurs, sous le formulaire.
+# Toucher une ligne choisit le serveur ; « Actualiser » redemande la liste.
 
-signal server_chosen(server: Dictionary)
-signal single_server_found(server: Dictionary) # un seul serveur à la fin d'une recherche
+signal refresh_requested()
 
-const Discovery := preload("res://scripts/network/discovery.gd")
-const ApiClient := preload("res://scripts/network/api_client.gd")
-
-var discovery: Discovery
+var selected_id := "" # instance choisie ; mémorisée d'une fois à l'autre
+var _servers: Array = []
 var _title: Label
 var _list: VBoxContainer
 var _refresh: Button
@@ -33,48 +30,47 @@ func _init() -> void:
 	_refresh.text = "Actualiser"
 	_refresh.custom_minimum_size = Vector2(0, 48)
 	add_child(_refresh)
-	discovery = Discovery.new()
-	add_child(discovery)
-	_refresh.pressed.connect(search)
-	discovery.updated.connect(_show)
-	discovery.finished.connect(_on_finished)
+	_refresh.pressed.connect(func(): refresh_requested.emit())
 
 
-func search() -> void:
-	_show([])
-	_title.text = "Recherche d'un serveur…"
-	_refresh.disabled = true
-	discovery.search()
+# Vide la liste (nouvelle demande, ou autre serveur de joueurs saisi).
+func clear(title := "") -> void:
+	_servers = []
+	_fill()
+	_title.text = title
 
 
-func stop() -> void:
-	discovery.stop()
-	_refresh.disabled = false
+func show_servers(servers: Array) -> void:
+	_servers = servers
+	# Un seul serveur : rien à choisir.
+	if servers.size() == 1:
+		selected_id = servers[0]["instance_id"]
+	_fill()
+	_title.text = "Serveurs de jeu" if not servers.is_empty() else "Aucun serveur de jeu disponible"
 
 
-func _show(servers: Array) -> void:
+# Le serveur choisi s'il est dans la liste, sinon un dictionnaire vide.
+func selected() -> Dictionary:
+	for server in _servers:
+		if server["instance_id"] == selected_id:
+			return server
+	return {}
+
+
+func _fill() -> void:
 	for child in _list.get_children():
 		_list.remove_child(child)
 		child.queue_free()
-	servers.sort_custom(func(a, b): return a["nom"] + a["adresse"] < b["nom"] + b["adresse"])
-	for server in servers:
+	var group := ButtonGroup.new()
+	for server in _servers:
 		var button := Button.new()
 		button.custom_minimum_size = Vector2(0, 52)
 		button.clip_text = true
-		button.text = "%s — %s:%d" % [server["nom"], server["adresse"], server["port"]]
-		if server["version"] != ApiClient.PROTOCOL_VERSION:
-			button.text = "%s — version incompatible" % server["nom"]
-			button.disabled = true
-		button.pressed.connect(func(): server_chosen.emit(server))
+		button.toggle_mode = true
+		button.button_group = group
+		button.button_pressed = server["instance_id"] == selected_id
+		button.text = server["nom"]
+		if server.get("code_invite_requis", false):
+			button.text += " — code demandé par Internet"
+		button.pressed.connect(func(): selected_id = server["instance_id"])
 		_list.add_child(button)
-
-
-func _on_finished(servers: Array) -> void:
-	_show(servers)
-	_refresh.disabled = false
-	if servers.is_empty():
-		_title.text = "Aucun serveur trouvé : saisissez son adresse"
-		return
-	_title.text = "Serveurs sur le réseau local"
-	if servers.size() == 1 and servers[0]["version"] == ApiClient.PROTOCOL_VERSION:
-		single_server_found.emit(servers[0])
