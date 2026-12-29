@@ -57,7 +57,7 @@ async def main() -> None:
         parties=FastMatchManager(),
         nom_serveur="AieMaTour-CI-FastMatch",
         # Lancé depuis le dossier du serveur, comme « aiematour-serveur ».
-        tickets=VerificateurTickets("maison", charger_cles(Path("config/cles"))),
+        tickets=VerificateurTickets("yoga", charger_cles(Path("config/cles"))),
     )
     await server.demarrer()
 
