@@ -12,6 +12,7 @@ var difficulty: OptionButton
 var _message: Label
 var _solo: Button
 var _duel: Button
+var _versions: Label
 
 
 func _ready() -> void:
@@ -56,10 +57,16 @@ func _ready() -> void:
 	var leave := _button("Se déconnecter")
 	leave.pressed.connect(func(): disconnect_requested.emit())
 	column.add_child(leave)
+	_versions = _label("", 16)
+	column.add_child(_versions)
 
 
 func show_message(text: String) -> void:
 	_message.text = text
+
+
+func show_versions(client: String, server: String) -> void:
+	_versions.text = "Client %s\nServeur %s" % [client, server]
 
 
 # Pendant une demande au serveur ou une coupure, aucun nouveau choix.

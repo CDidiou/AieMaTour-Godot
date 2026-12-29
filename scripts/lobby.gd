@@ -210,6 +210,7 @@ func _on_status_changed(message: String) -> void:
 
 func _on_authenticated(profile: Dictionary) -> void:
 	_my_id = profile.get("joueur_id", "")
+	choice.show_versions(api_client.client_version().trim_prefix("godot-"), api_client.server_version)
 	_back_to_choice(api_client.contract_warning)
 
 

@@ -33,6 +33,7 @@ var socket := WebSocketPeer.new()
 var pseudo := "Alice"
 var access_code := "" # demandé par un serveur protégé ; vide sinon
 var contract_warning := ""
+var server_version := "" # annoncée par « welcome »
 var expect_traffic := false # vrai pendant une partie : ping et détection du silence
 
 var _url := ""
@@ -242,6 +243,8 @@ func _handle_welcome(payload: Dictionary) -> void:
 	if not payload.get("version_acceptee", false):
 		_fail("Version du protocole refusée")
 		return
+
+	server_version = str(payload.get("version_serveur", "inconnue"))
 
 	# Champ facultatif : un serveur plus ancien ne l'annonce pas, on ne peut alors rien comparer.
 	var server_contract = payload.get("version_contrat")

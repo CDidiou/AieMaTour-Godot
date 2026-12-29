@@ -1,6 +1,7 @@
 
 extends Control
 
+const ApiClient := preload("res://scripts/network/api_client.gd")
 const Settings := preload("res://scripts/settings.gd")
 const Catalog := preload("res://scripts/catalog.gd")
 const ThemeStore := preload("res://scripts/theme_store.gd")
@@ -19,6 +20,15 @@ func _ready() -> void:
 	cards_button.pressed.connect(func(): _open_page(Catalog.new()))
 	_apply_theme()
 	_show_theme_error()
+	_show_version()
+
+
+func _show_version() -> void:
+	var label := Label.new()
+	label.name = "Version"
+	label.text = "Version " + ApiClient.client_version().trim_prefix("godot-")
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	$MenuPrincipal.add_child(label)
 
 
 # Sans ce message, un thème refusé ne se voit qu'aux dessins de repli.
