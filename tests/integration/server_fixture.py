@@ -56,8 +56,8 @@ async def main() -> None:
         port=8767,
         parties=FastMatchManager(),
         nom_serveur="AieMaTour-CI-FastMatch",
-        # Lancé depuis le dossier du serveur, comme « aiematour-serveur ».
-        tickets=VerificateurTickets("yoga", charger_cles(Path("config/cles"))),
+        # Clés du dossier de lancement, préparé par tests/run_integration.py.
+        tickets=VerificateurTickets("tests", charger_cles(Path("cles_publiques"))),
     )
     await server.demarrer()
 

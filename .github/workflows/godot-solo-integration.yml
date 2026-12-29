@@ -31,61 +31,16 @@ jobs:
           ref: main
           path: players
 
-      - name: Compare the copied contracts with the game server
-        run: |
-          for f in constantes.json ressources.json catalogue.json examples; do
-            diff -r --strip-trailing-cr "server/contracts/$f" "contracts/$f" || status=1
-          done
-          if [ -n "$status" ]; then
-            echo "::error::contracts/ diffère de aiematour/contracts : recopier la référence."
-            exit 1
-          fi
-
       - name: Set up Python
         uses: actions/setup-python@v6
         with:
           python-version: "3.13"
 
-      - name: Install Python server
-        working-directory: server
+      - name: Install the Python servers
         run: |
-          python -m pip install --upgrade pip
-          python -m pip install -e .
-
-      - name: Install and start the players server
-        working-directory: players
-        run: |
-          python -m venv .venv
-          .venv/bin/pip install -e .
-          .venv/bin/aiematour-joueurs generer-cle
-          mkdir -p ../server/config/cles
-          cp cles_publiques/*.pem ../server/config/cles/
-          nohup .venv/bin/aiematour-joueurs > ../players.log 2>&1 &
-
-      - name: Start Python WebSocket server
-        working-directory: server
-        run: |
-          PYTHONPATH=src nohup python ../tests/integration/server_fixture.py > ../server.log 2>&1 &
-          echo $! > ../server.pid
-
-      - name: Wait for server
-        run: |
-          python - <<'PY'
-          import socket
-          import time
-
-          for port, log in ((8767, "server.log"), (8780, "players.log")):
-              deadline = time.monotonic() + 30
-              while time.monotonic() < deadline:
-                  try:
-                      with socket.create_connection(("127.0.0.1", port), timeout=1):
-                          print(f"Listening on 127.0.0.1:{port}")
-                          break
-                  except OSError:
-                      time.sleep(0.25)
-              else:
-                  raise SystemExit(f"Nothing on port {port}; see {log}")
-          PY
+          python -m pip install uv
+          uv sync --frozen --project server
+          uv sync --frozen --project players
 
       - name: Install Godot 4.8
         uses: chickensoft-games/setup-godot@v2
@@ -98,32 +53,6 @@ jobs:
           godot --version
           python --version
 
-      - name: Import Godot project
-        run: godot --headless --editor --path . --quit
-
-      - name: Run real solo network integration
-        run: godot --headless --path . --script res://tests/integration/solo_server.gd
-
-      - name: Simulate real match outcomes in Python engine
-        env:
-          PYTHONPATH: server/src
-        run: python tests/integration/engine_match_outcomes.py
-
-      - name: Test end-of-game UI states
-        run: godot --headless --path . --script res://tests/ui/endings_headless.gd
-
-      # Les parcours suivants demandent un « aiematour-serveur » normal, neuf à chaque fois.
-      - name: Run lobby and spectator integration
-        run: |
-          for test in connexion_unique spectateur; do
-            (cd server && exec aiematour-serveur) > "server_$test.log" 2>&1 &
-            server=$!
-            sleep 3
-            godot --headless --path . --script "res://tests/integration/$test.gd"
-            kill $server
-            wait $server || true
-          done
-
-      - name: Show Python server logs on failure
-        if: failure()
-        run: tail -n +1 server*.log players.log
+      # Le même script se lance sur un poste de développement (voir README.md).
+      - name: Run integration tests
+        run: python tests/run_integration.py --serveur server --joueurs players

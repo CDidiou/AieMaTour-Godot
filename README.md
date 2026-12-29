@@ -54,6 +54,16 @@ Le processus suit cet ordre :
 
 Les échanges utilisent des trames WebSocket texte contenant du JSON UTF-8.
 
+## 🧪 Tests
+
+Avant de pousser, lancer les mêmes tests d'intégration que la CI, avec les dépôts `aiematour` et `AieMaTour-Players` à côté de celui-ci, et vos serveurs arrêtés :
+
+```bash
+python tests/run_integration.py --godot chemin/vers/godot
+```
+
+Sous Windows, donner l'exécutable « console » (`Godot_v4.8-stable_win64_console.exe`). Le script utilise ses propres configurations (`tests/integration/*_test.yaml`), des clés et des préférences temporaires.
+
 ## 📁 Organisation du projet
 
 ```text

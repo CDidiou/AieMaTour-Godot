@@ -1,0 +1,9 @@
+# Serveur de jeu des tests. Ne dépend pas de config/serveur.yaml.
+network:
+  address: 127.0.0.1
+  port: 8765
+identity:
+  name: AieMaTour-Tests
+  instance_id: tests
+security:
+  player_keys_dir: cles_publiques

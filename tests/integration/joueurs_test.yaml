@@ -1,0 +1,12 @@
+# Serveur de joueurs des tests. Ne dépend pas de la configuration réelle :
+# un seul serveur de jeu, donc rien à choisir dans le client.
+reseau:
+  ecoute: 127.0.0.1
+  port: 8780
+tickets:
+  cle_privee: secrets/test.pem   # créée dans un dossier temporaire
+  invites_par_10_min: 100
+serveurs:
+  - instance_id: tests
+    nom: Serveur de test
+    adresses: [ws://127.0.0.1:8765]

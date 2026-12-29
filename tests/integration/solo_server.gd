@@ -48,7 +48,7 @@ func _run() -> void:
 	players.failed.connect(_fail)
 	players.ticket_received.connect(func(ticket: String, _addresses: Array):
 		_client.connect_to_server([DEAD_URL, SERVER_URL], ticket))
-	players.request_ticket(PLAYERS_URL, "yoga")
+	players.request_ticket(PLAYERS_URL, "tests")
 
 	var started := Time.get_ticks_msec()
 	while not _done and Time.get_ticks_msec() - started < TIMEOUT_MS:
