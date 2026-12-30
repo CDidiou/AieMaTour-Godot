@@ -1,5 +1,7 @@
 extends Control
 # Une connexion, puis le choix solo ou duel : salon, partie, revanche.
+# Écrans du formulaire : accueil (compte ou invité), identification, invité,
+# compte. Une session enregistrée mène directement à « compte ».
 
 const GameView := preload("res://scripts/game/game_view.gd")
 const DuelRoom := preload("res://scripts/duel_room.gd")
@@ -17,6 +19,8 @@ const LIST_DELAY := 2.0 # secondes entre deux demandes de la liste des salons
 @onready var menu: Control = $MenuPrincipal
 @onready var players_input: LineEdit = $MenuPrincipal/CentreFormulaire/Formulaire/ServeurJoueurs
 @onready var play_button: Button = $MenuPrincipal/CentreBoutons/Boutons/BoutonConnexion
+@onready var guest_button: Button = $MenuPrincipal/CentreBoutons/Boutons/BoutonInvite
+@onready var logout_button: Button = $MenuPrincipal/CentreBoutons/Boutons/BoutonDeconnexion
 
 var game: GameView
 var room: DuelRoom
@@ -26,6 +30,14 @@ var players: PlayersClient
 var _players_url := "" # serveur de joueurs dont vient la liste affichée
 var _wants_to_play := false # « Jouer » touché : le ticket suit la liste
 var code_input: LineEdit
+var login_input: LineEdit
+var password_input: LineEdit
+var _account_name: Label
+var _rows := {} # champ du formulaire -> son libellé
+var _screen := "accueil" # ou "identification", "invite", "compte"
+var _session := "" # session du compte ; jamais le mot de passe
+var _pseudo := ""
+var _account_url := "" # serveur de joueurs qui a ouvert la session
 var _mode := "" # "solo", "duel" ou "spectacle" ; vide sur le formulaire et l'écran du choix
 var _watched_id := "" # salon regardé
 var _watched_closed := false # le serveur nous en a déjà sortis
@@ -56,7 +68,7 @@ func _ready() -> void:
 	add_child(choice)
 	choice.solo_requested.connect(_on_solo_requested)
 	choice.duel_requested.connect(_on_duel_requested)
-	choice.disconnect_requested.connect(_on_bouton_retour_pressed)
+	choice.disconnect_requested.connect(_leave_to_main)
 	choice.difficulty.item_selected.connect(func(_index: int): _save_difficulty())
 
 	room = DuelRoom.new()
@@ -76,15 +88,14 @@ func _ready() -> void:
 	api_client.connection_resumed.connect(_on_connection_resumed)
 	api_client.message_received.connect(_on_message)
 
-	var code_label := Label.new()
-	code_label.text = "Code"
-	code_input = LineEdit.new()
-	code_input.custom_minimum_size = Vector2(220, 44)
-	code_input.max_length = 128
-	code_input.secret = true
-	code_input.placeholder_text = "par Internet seulement"
-	players_input.get_parent().add_child(code_label)
-	players_input.get_parent().add_child(code_input)
+	_rows[players_input] = players_input.get_parent().get_node("LibelleServeurJoueurs")
+	code_input = _add_field("Code", "par Internet seulement", 128, true)
+	login_input = _add_field("Identifiant", "", 64, false)
+	password_input = _add_field("Mot de passe", "", 128, true)
+	_account_name = Label.new()
+	_add_row("Connecté", _account_name)
+	login_input.text_submitted.connect(func(_text: String): password_input.grab_focus())
+	password_input.text_submitted.connect(func(_text: String): _log_in())
 	players_input.text_changed.connect(func(_text: String): _forget_servers())
 
 	players = PlayersClient.new()
@@ -92,6 +103,8 @@ func _ready() -> void:
 	players.servers_received.connect(_on_servers_received)
 	players.ticket_received.connect(_on_ticket_received)
 	players.failed.connect(_on_players_failed)
+	players.logged_in.connect(_on_logged_in)
+	players.session_refused.connect(_on_session_refused)
 
 	servers = ServerList.new()
 	menu.add_child(servers)
@@ -101,7 +114,7 @@ func _ready() -> void:
 	for label in DIFFICULTY_LABELS:
 		choice.difficulty.add_item(label)
 	_load_prefs()
-	_refresh_servers()
+	_show_screen("compte" if _session != "" else "accueil")
 	# Le bouton « retour » d'Android ne doit pas fermer l'application en pleine partie.
 	get_tree().quit_on_go_back = false
 
@@ -118,7 +131,9 @@ func _notification(what: int) -> void:
 		game.go_back()
 	elif room.visible:
 		room.go_back()
-	else: # choix ou formulaire : on se déconnecte
+	elif choice.visible: # on quitte le serveur de jeu
+		_leave_to_main()
+	else:
 		_on_bouton_retour_pressed()
 
 
@@ -180,12 +195,125 @@ func _refresh_servers() -> void:
 	players.list_servers(url)
 
 
-func _on_bouton_connexion_pressed() -> void:
+func _add_field(label: String, placeholder: String, max_length: int, secret: bool) -> LineEdit:
+	var input := LineEdit.new()
+	input.custom_minimum_size = Vector2(220, 44)
+	input.max_length = max_length
+	input.secret = secret
+	input.placeholder_text = placeholder
+	_add_row(label, input)
+	return input
+
+
+func _add_row(text: String, field: Control) -> void:
+	var label := Label.new()
+	label.text = text
+	players_input.get_parent().add_child(label)
+	players_input.get_parent().add_child(field)
+	_rows[field] = label
+
+
+func _show_screen(screen: String, message := "") -> void:
+	_screen = screen
+	players.session = _session if screen == "compte" else ""
+	password_input.clear()
+	var shown: Array = {
+		"accueil": [players_input],
+		"identification": [login_input, password_input],
+		"invite": [code_input],
+		"compte": [_account_name],
+	}[screen]
+	for field in _rows:
+		field.visible = field in shown
+		_rows[field].visible = field.visible
+	$MenuPrincipal/Titre.text = {"invite": "Mode invité", "compte": "Mon compte"}.get(screen, "Connexion")
+	play_button.text = {"accueil": "Connexion", "identification": "Se connecter"}.get(screen, "Jouer")
+	guest_button.visible = screen == "accueil"
+	logout_button.visible = screen == "compte"
+	_account_name.text = _pseudo
+	servers.visible = screen in ["invite", "compte"]
+	if screen == "compte":
+		players_input.text = _account_url
+	if servers.visible:
+		_refresh_servers()
+	else:
+		_forget_servers()
+	statut.text = message
+
+
+# Adresse saisie sur l'accueil ; vide, avec un message, si elle ne convient pas.
+func _checked_url(for_account: bool) -> String:
 	var url := PlayersClient.normalize(players_input.text)
 	if url == "":
 		statut.text = "Adresse du serveur de joueurs invalide"
+	elif for_account and not PlayersClient.is_safe_for_account(url):
+		statut.text = "Par Internet, un compte demande une adresse en https://"
+		url = ""
+	return url
+
+
+func _on_bouton_invite_pressed() -> void:
+	if _checked_url(false) == "":
+		return
+	_save_prefs()
+	_show_screen("invite")
+
+
+func _log_in() -> void:
+	if _screen != "identification" or play_button.disabled:
+		return
+	var url := _checked_url(true)
+	if url == "":
+		return
+	var identifiant := login_input.text.strip_edges()
+	if identifiant == "" or password_input.text.length() < 4:
+		statut.text = "Saisissez l'identifiant et le mot de passe (4 caractères au moins)"
+		return
+	play_button.disabled = true
+	statut.text = "Connexion au compte…"
+	_account_url = url
+	players.login(url, identifiant, password_input.text)
+
+
+func _on_logged_in(session: String, pseudo: String) -> void:
+	_session = session
+	_pseudo = pseudo
+	login_input.clear()
+	_save_account()
+	_show_screen("compte")
+
+
+func _on_bouton_deconnexion_pressed() -> void:
+	players.logout(_account_url, _session)
+	_forget_account()
+	_show_screen("accueil", "Vous êtes déconnecté")
+
+
+func _on_session_refused() -> void:
+	_forget_account()
+	_show_screen("accueil", "Session expirée ou fermée : reconnectez-vous")
+
+
+func _forget_account() -> void:
+	_session = ""
+	_pseudo = ""
+	_account_url = ""
+	_save_account()
+
+
+func _on_bouton_connexion_pressed() -> void:
+	if _screen == "accueil":
+		if _checked_url(true) != "":
+			_save_prefs()
+			_show_screen("identification")
+		return
+	if _screen == "identification":
+		_log_in()
 		return
 
+	var url := _checked_url(_screen == "compte")
+	if url == "":
+		return
 	_save_prefs()
 	if url != _players_url or servers.selected().is_empty():
 		# Pas encore de liste, ou rien de choisi : on la (re)demande d'abord.
@@ -219,7 +347,8 @@ func _on_servers_received(list: Array) -> void:
 
 
 func _on_ticket_received(ticket: String, addresses: Array) -> void:
-	api_client.access_code = code_input.text.strip_edges()
+	# Un compte n'a pas besoin de code d'accès.
+	api_client.access_code = code_input.text.strip_edges() if _screen == "invite" else ""
 	api_client.connect_to_server(addresses, ticket)
 
 
@@ -232,7 +361,15 @@ func _on_players_failed(message: String) -> void:
 		servers.clear()
 
 
+# Retour du formulaire : à l'accueil, ou au menu principal.
 func _on_bouton_retour_pressed() -> void:
+	if _screen in ["identification", "invite"]:
+		_show_screen("accueil")
+	else:
+		_leave_to_main()
+
+
+func _leave_to_main() -> void:
 	players.cancel()
 	api_client.disconnect_from_server()
 	get_tree().change_scene_to_file("res://scenes/Main.tscn")
@@ -538,6 +675,20 @@ func _load_prefs() -> void:
 	code_input.text = prefs.get_value("serveur", "code", "")
 	servers.selected_id = prefs.get_value("joueurs", "instance", "")
 	choice.difficulty.select(clampi(prefs.get_value("connexion", "difficulte", 2), 0, DIFFICULTIES.size() - 1))
+	_session = str(prefs.get_value("compte", "session", ""))
+	_pseudo = str(prefs.get_value("compte", "pseudo", ""))
+	_account_url = str(prefs.get_value("compte", "adresse", ""))
+	if not PlayersClient.is_safe_for_account(_account_url):
+		_session = ""
+
+
+# La session et son serveur de joueurs, pour le prochain lancement.
+func _save_account() -> void:
+	var prefs := ConfigFile.new()
+	prefs.load(PREFS_PATH)
+	for entry in [["session", _session], ["pseudo", _pseudo], ["adresse", _account_url]]:
+		prefs.set_value("compte", entry[0], entry[1])
+	prefs.save(PREFS_PATH)
 
 
 func _save_prefs() -> void:

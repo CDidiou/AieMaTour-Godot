@@ -39,9 +39,14 @@ Le client utilise le protocole **2.0**, avec des messages JSON échangés via We
 
 ### Connexions
 
-Le client ne cherche pas les serveurs de jeu : il les demande au **serveur de joueurs** ([AieMaTour-Players](https://github.com/CDidiou/AieMaTour-Players)). On saisit son adresse une fois (`http://<machine>:8780`, ou `https://…` par Internet), puis « Jouer en invité ». Le serveur de joueurs répond avec les serveurs de jeu, leurs adresses et un ticket ; le pseudo (`Invité-1234`) est attribué par le serveur de jeu.
+Le client ne cherche pas les serveurs de jeu : il les demande au **serveur de joueurs** ([AieMaTour-Players](https://github.com/CDidiou/AieMaTour-Players)). On saisit son adresse une fois (`http://<machine>:8780`, ou `https://…` par Internet), puis on choisit :
 
-Le code d'accès n'est nécessaire que pour jouer par Internet. Sur Android, l'export doit déclarer la permission `INTERNET`.
+- **Connexion** : identifiant et mot de passe d'un compte créé par l'administrateur. La session est conservée (90 jours) : aux lancements suivants, on arrive directement sur « Mon compte ». Le mot de passe n'est jamais enregistré. « Se déconnecter » ferme la session.
+- **Mode invité** : sans compte ; le pseudo (`Invité-1234`) est attribué par le serveur de jeu.
+
+Le serveur de joueurs répond avec les serveurs de jeu, leurs adresses et un ticket. Hors du réseau local, un compte exige une adresse `https://`.
+
+Le code d'accès n'est nécessaire qu'aux invités qui jouent par Internet. Sur Android, l'export doit déclarer la permission `INTERNET`.
 
 Dans la liste des salons d'un duel, « Regarder » permet de suivre la partie des autres, sans y jouer.
 

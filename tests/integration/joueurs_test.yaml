@@ -6,6 +6,8 @@ reseau:
 tickets:
   cle_privee: secrets/test.pem   # créée dans un dossier temporaire
   invites_par_10_min: 100
+donnees:
+  base: donnees/joueurs.db  # créée dans le dossier temporaire
 serveurs:
   - instance_id: tests
     nom: Serveur de test

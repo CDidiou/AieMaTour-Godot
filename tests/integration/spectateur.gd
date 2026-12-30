@@ -112,6 +112,7 @@ func _connect():
 	lobby.api_client.authenticated.connect(func(profile: Dictionary):
 		lobby.set_meta("pseudo", profile["pseudo"]))
 	lobby.players_input.text = "127.0.0.1"
+	lobby.guest_button.pressed.emit()
 	lobby.play_button.pressed.emit()
 	await _wait("connexion d'un invité", func(): return lobby.choice.visible)
 	return lobby

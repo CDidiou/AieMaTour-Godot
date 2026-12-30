@@ -1,22 +1,31 @@
 extends Node
-# Serveur de joueurs : annuaire des serveurs de jeu et tickets invités.
+# Serveur de joueurs : sessions de compte, annuaire des serveurs de jeu et tickets.
 # API : contrat/api.yaml du dépôt AieMaTour-Players.
 
 signal servers_received(servers: Array) # {instance_id, nom, adresses, code_invite_requis…}
 signal ticket_received(ticket: String, addresses: Array)
+signal logged_in(session: String, pseudo: String)
+signal session_refused() # la session présentée ne vaut plus rien
 signal failed(message: String)
 
 const DEFAULT_PORT := 8780
 const TIMEOUT := 8.0 # secondes
 
+var session := "" # présentée avec les demandes ; vide pour un invité
 var _http: HTTPRequest
-var _asked := "" # « serveurs » ou « ticket »
+var _goodbye: HTTPRequest # fermeture de session : n'est pas abandonnée avec le reste
+var _asked := "" # « serveurs », « ticket » ou « session »
 
 
 func _init() -> void:
 	_http = HTTPRequest.new()
 	_http.timeout = TIMEOUT
+	_http.max_redirects = 0 # ne pas suivre ailleurs avec un mot de passe ou une session
 	add_child(_http)
+	_goodbye = HTTPRequest.new()
+	_goodbye.timeout = TIMEOUT
+	_goodbye.max_redirects = 0
+	add_child(_goodbye)
 	_http.request_completed.connect(_on_completed)
 
 
@@ -37,6 +46,44 @@ static func normalize(text: String) -> String:
 	return "http://" + url
 
 
+# Mot de passe et session ne passent en clair que sur le réseau local.
+static func is_safe_for_account(url: String) -> bool:
+	if url.begins_with("https://"):
+		return true
+	if not url.begins_with("http://"):
+		return false
+	var authority := url.substr(7).get_slice("/", 0).to_lower()
+	if authority == "" or "@" in authority or "?" in authority or "#" in authority:
+		return false
+	if authority.begins_with("["):
+		return authority.begins_with("[::1]")
+	var host := authority.get_slice(":", 0)
+	if host.ends_with(".local"):
+		return true
+	if "." not in host: # nom de machine du réseau local, pas un nombre
+		return not host.is_valid_int() and not host.begins_with("0x")
+	var parts := host.split(".")
+	if parts.size() != 4 or not Array(parts).all(func(p): return p.is_valid_int()):
+		return false
+	var first := parts[0].to_int()
+	var second := parts[1].to_int()
+	return first == 127 or first == 10 or (first == 192 and second == 168) \
+			or (first == 172 and second >= 16 and second <= 31)
+
+
+func login(base_url: String, identifiant: String, password: String) -> void:
+	session = ""
+	_request("session", base_url + "/v1/sessions", HTTPClient.METHOD_POST,
+			JSON.stringify({"identifiant": identifiant, "mot_de_passe": password}))
+
+
+# Sans attendre la réponse : la session est oubliée ici dans tous les cas.
+func logout(base_url: String, closed_session: String) -> void:
+	_goodbye.cancel_request()
+	_goodbye.request(base_url + "/v1/sessions/courante",
+			PackedStringArray(["Authorization: Bearer " + closed_session]), HTTPClient.METHOD_DELETE)
+
+
 func list_servers(base_url: String) -> void:
 	_request("serveurs", base_url + "/v1/serveurs", HTTPClient.METHOD_GET)
 
@@ -55,8 +102,11 @@ func cancel() -> void:
 func _request(what: String, url: String, method: HTTPClient.Method, body := "") -> void:
 	cancel()
 	_asked = what
-	var headers := PackedStringArray(["Content-Type: application/json"]) if body != "" \
-			else PackedStringArray()
+	var headers := PackedStringArray()
+	if body != "":
+		headers.append("Content-Type: application/json")
+	if session != "":
+		headers.append("Authorization: Bearer " + session)
 	if _http.request(url, headers, method, body) != OK:
 		_asked = ""
 		# Différé : l'appelant a fini de se préparer quand l'échec lui parvient.
@@ -75,14 +125,26 @@ func _on_completed(result: int, status: int, _headers: PackedStringArray, body: 
 		data = json.data
 	if not data is Dictionary:
 		failed.emit("Réponse du serveur de joueurs illisible (%d)" % status)
+	elif status == 401 and asked != "session" and session != "":
+		session_refused.emit()
 	elif status != 200:
 		failed.emit(str(data.get("message", "Demande refusée (%d)" % status)))
 	elif asked == "serveurs" and data.get("serveurs") is Array:
 		servers_received.emit(data["serveurs"].filter(_is_server))
 	elif asked == "ticket" and data.get("ticket") is String and _are_addresses(data.get("adresses")):
 		ticket_received.emit(data["ticket"], data["adresses"])
+	elif asked == "session" and _is_session(data):
+		logged_in.emit(data["session"], data["profil"]["pseudo"])
 	else:
 		failed.emit("Réponse du serveur de joueurs inattendue")
+
+
+static func _is_session(data: Dictionary) -> bool:
+	var token: Variant = data.get("session")
+	var profile: Variant = data.get("profil")
+	# La session part ensuite dans un en-tête : ni espace ni saut de ligne.
+	return token is String and token != "" and not " " in token and not "\n" in token \
+			and not "\r" in token and profile is Dictionary and profile.get("pseudo") is String
 
 
 static func _is_server(entry: Variant) -> bool:

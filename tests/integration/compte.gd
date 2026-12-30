@@ -1,0 +1,112 @@
+extends SceneTree
+# Compte : connexion, session conservée d'un lancement à l'autre, partie sous le
+# pseudo du compte, puis déconnexion. Demande un « aiematour-serveur » sur
+# 127.0.0.1:8765 et un « aiematour-joueurs » sur 127.0.0.1:8780 avec le compte
+# « alice » (pseudo « Alice »).
+
+const LobbyScene := preload("res://scenes/lobby/Lobby.tscn")
+const PlayersClient := preload("res://scripts/network/players_client.gd")
+const PASSWORD := "mot-de-passe-de-test"
+const TIMEOUT_MS := 15000
+
+var _failed := false
+
+
+func _initialize() -> void:
+	call_deferred("_run")
+
+
+func _run() -> void:
+	_check_safe_addresses()
+	var lobby = await _open()
+	_check(lobby._screen == "accueil" and lobby.guest_button.visible, "premier écran absent")
+
+	# Adresse publique en clair : refusée avant tout envoi.
+	lobby.players_input.text = "joueurs.example.org"
+	lobby.play_button.pressed.emit()
+	_check(lobby._screen == "accueil" and "https" in lobby.statut.text, "compte en clair accepté")
+
+	lobby.players_input.text = "127.0.0.1"
+	lobby.play_button.pressed.emit()
+	_check(lobby._screen == "identification", "identification absente")
+	lobby.login_input.text = "alice"
+	lobby.password_input.text = "un-autre-mot-de-passe"
+	lobby.play_button.pressed.emit()
+	await _wait("refus du mot de passe", func(): return "incorrect" in lobby.statut.text)
+	lobby.password_input.text = PASSWORD
+	lobby.play_button.pressed.emit()
+	await _wait("compte ouvert", func(): return lobby._screen == "compte")
+	_check(lobby._account_name.text == "Alice", "pseudo du compte absent")
+	_check(lobby.password_input.text == "", "mot de passe resté à l'écran")
+	var saved := FileAccess.get_file_as_string(lobby.PREFS_PATH)
+	_check(lobby._session in saved and not PASSWORD in saved, "préférences inattendues")
+	var session: String = lobby._session
+	await _close(lobby)
+
+	# Nouveau lancement : pas d'identification.
+	lobby = await _open()
+	_check(lobby._screen == "compte" and lobby._session == session, "session non conservée")
+	lobby.play_button.pressed.emit()
+	await _wait("connexion au serveur de jeu", func(): return lobby.choice.visible)
+	_check(lobby.get_meta("pseudo", "") == "Alice", "pseudo différent de celui du compte")
+	await _close(lobby)
+
+	lobby = await _open()
+	lobby.logout_button.pressed.emit()
+	_check(lobby._screen == "accueil" and lobby._session == "", "toujours connecté")
+	await create_timer(0.5).timeout # le serveur ferme la session
+	await _close(lobby)
+
+	# La session fermée est refusée, même si un appareil l'a gardée.
+	var prefs := ConfigFile.new()
+	prefs.load("user://client.cfg")
+	prefs.set_value("compte", "session", session)
+	prefs.set_value("compte", "adresse", "http://127.0.0.1:8780")
+	prefs.save("user://client.cfg")
+	lobby = await _open()
+	await _wait("session refusée", func(): return lobby._screen == "accueil")
+	_check("reconnectez-vous" in lobby.statut.text and lobby._session == "", "session gardée")
+
+	if not _failed:
+		print("[compte] SUCCÈS")
+		quit(0)
+
+
+func _open():
+	var lobby = LobbyScene.instantiate()
+	root.add_child(lobby)
+	await process_frame
+	lobby.api_client.authenticated.connect(func(profile: Dictionary):
+		lobby.set_meta("pseudo", profile["pseudo"]))
+	return lobby
+
+
+func _close(lobby) -> void:
+	lobby.api_client.disconnect_from_server()
+	lobby.queue_free()
+	await process_frame
+
+
+func _check_safe_addresses() -> void:
+	for url in ["https://joueurs.example.org", "http://127.0.0.1:8780", "http://192.168.1.20:8780",
+			"http://172.20.0.3", "http://raspberry:8780", "http://pc.local:8780"]:
+		_check(PlayersClient.is_safe_for_account(url), "refusée à tort : " + url)
+	for url in ["http://joueurs.example.org", "http://8.8.8.8:8780", "http://10.example.org",
+			"http://172.32.0.1", "http://192.168.1.2@example.org", "http://134744072", ""]:
+		_check(not PlayersClient.is_safe_for_account(url), "acceptée à tort : " + url)
+
+
+func _wait(what: String, condition: Callable) -> void:
+	var started := Time.get_ticks_msec()
+	while not _failed and not condition.call():
+		if Time.get_ticks_msec() - started > TIMEOUT_MS:
+			_check(false, "délai dépassé : " + what)
+			return
+		await process_frame
+
+
+func _check(ok: bool, what: String) -> void:
+	if not ok and not _failed:
+		_failed = true
+		push_error("[compte] " + what)
+		quit(1)

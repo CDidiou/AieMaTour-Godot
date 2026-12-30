@@ -77,7 +77,20 @@ theme_override_constants/separation = 16
 custom_minimum_size = Vector2(280, 60)
 layout_mode = 2
 theme_override_font_sizes/font_size = 28
-text = "Jouer en invité"
+text = "Connexion"
+
+[node name="BoutonInvite" type="Button" parent="MenuPrincipal/CentreBoutons/Boutons" unique_id=1203948571]
+custom_minimum_size = Vector2(280, 60)
+layout_mode = 2
+theme_override_font_sizes/font_size = 28
+text = "Mode invité"
+
+[node name="BoutonDeconnexion" type="Button" parent="MenuPrincipal/CentreBoutons/Boutons" unique_id=1674029385]
+visible = false
+custom_minimum_size = Vector2(280, 60)
+layout_mode = 2
+theme_override_font_sizes/font_size = 28
+text = "Se déconnecter"
 
 [node name="BoutonRetour" type="Button" parent="MenuPrincipal/CentreBoutons/Boutons" unique_id=2106857187]
 custom_minimum_size = Vector2(280, 60)
@@ -89,4 +102,6 @@ text = "Retour"
 script = ExtResource("2_qv0t4")
 
 [connection signal="pressed" from="MenuPrincipal/CentreBoutons/Boutons/BoutonConnexion" to="." method="_on_bouton_connexion_pressed"]
+[connection signal="pressed" from="MenuPrincipal/CentreBoutons/Boutons/BoutonInvite" to="." method="_on_bouton_invite_pressed"]
+[connection signal="pressed" from="MenuPrincipal/CentreBoutons/Boutons/BoutonDeconnexion" to="." method="_on_bouton_deconnexion_pressed"]
 [connection signal="pressed" from="MenuPrincipal/CentreBoutons/Boutons/BoutonRetour" to="." method="_on_bouton_retour_pressed"]

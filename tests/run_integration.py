@@ -173,6 +173,12 @@ def tester(args: argparse.Namespace, temporaire: Path) -> None:
     players = [python_joueurs, "-m", "aiematour_joueurs", "--config",
                str(INTEGRATION / "joueurs_test.yaml")]
     lancer("Clés de test", [*players, "generer-cle"], temporaire, env_joueurs)
+    lancer(
+        "Compte de test",
+        [*players, "compte", "ajouter", "alice", "--pseudo", "Alice"],
+        temporaire,
+        {**env_joueurs, "AIEMATOUR_MOT_DE_PASSE": "mot-de-passe-de-test"},
+    )
 
     with en_fond("joueurs", players, 8780, temporaire, env_joueurs):
         fixture = [python_serveur, str(INTEGRATION / "server_fixture.py")]
@@ -188,7 +194,7 @@ def tester(args: argparse.Namespace, temporaire: Path) -> None:
         normal = [python_serveur, "-m", "aiematour.server", "--config",
                   str(INTEGRATION / "serveur_test.yaml")]
         # Un serveur neuf pour chaque parcours.
-        for nom in ("connexion_unique", "spectateur"):
+        for nom in ("connexion_unique", "spectateur", "compte"):
             with en_fond(f"serveur-{nom}", normal, 8765, temporaire, env):
                 jeu(nom, f"res://tests/integration/{nom}.gd")
 
