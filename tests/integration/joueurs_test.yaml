@@ -8,6 +8,8 @@ tickets:
   invites_par_10_min: 100
 donnees:
   base: donnees/joueurs.db  # créée dans le dossier temporaire
+inscription:
+  autorisee: true
 serveurs:
   - instance_id: tests
     nom: Serveur de test

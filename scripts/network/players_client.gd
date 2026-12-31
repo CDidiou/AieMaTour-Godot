@@ -7,17 +7,22 @@ signal ticket_received(ticket: String, addresses: Array, min_server_version: Str
 signal logged_in(session: String, pseudo: String)
 signal session_refused() # la session présentée ne vaut plus rien
 signal statistics_received(statistics: Dictionary) # duels du compte
+signal email_received(email: String) # vide : aucune adresse
+signal password_changed()
+signal email_changed(email: String)
 signal failed(message: String)
 
 const ApiClient := preload("res://scripts/network/api_client.gd")
 const DEFAULT_PORT := 8780
 const TIMEOUT := 8.0 # secondes
+const PASSWORD_MIN := 8 # caractères
 
 var session := "" # présentée avec les demandes ; vide pour un invité
 var _http: HTTPRequest
 var _goodbye: HTTPRequest # fermeture de session : n'est pas abandonnée avec le reste
 var _profile: HTTPRequest # profil du compte : n'interrompt pas les autres demandes
-var _asked := "" # « serveurs », « ticket » ou « session »
+var _asked := "" # « serveurs », « ticket », « session », « mot de passe » ou « e-mail »
+var _email := "" # adresse en cours d'envoi
 
 
 func _init() -> void:
@@ -85,6 +90,27 @@ func login(base_url: String, identifiant: String, password: String) -> void:
 			JSON.stringify({"identifiant": identifiant, "mot_de_passe": password}))
 
 
+# Inscription : la réponse ouvre une session, comme « login ».
+func register(base_url: String, identifiant: String, pseudo: String, password: String,
+		code: String, email: String) -> void:
+	session = ""
+	_request("session", base_url + "/v1/comptes", HTTPClient.METHOD_POST, JSON.stringify({
+		"identifiant": identifiant, "pseudo": pseudo, "mot_de_passe": password,
+		"code": code, "email": null if email == "" else email}))
+
+
+func change_password(base_url: String, old_password: String, new_password: String) -> void:
+	_request("mot de passe", base_url + "/v1/moi/mot-de-passe", HTTPClient.METHOD_PUT,
+			JSON.stringify({"ancien": old_password, "nouveau": new_password}))
+
+
+# Une adresse vide retire celle qui était enregistrée.
+func set_email(base_url: String, email: String) -> void:
+	_email = email
+	_request("e-mail", base_url + "/v1/moi/email", HTTPClient.METHOD_PUT,
+			JSON.stringify({"email": null if email == "" else email}))
+
+
 # Sans attendre la réponse : la session est oubliée ici dans tous les cas.
 func logout(base_url: String, closed_session: String) -> void:
 	_goodbye.cancel_request()
@@ -109,7 +135,7 @@ func _headers_for_request() -> PackedStringArray:
 	return headers
 
 
-# Statistiques du compte ; un échec est sans conséquence : rien n'est affiché.
+# Statistiques et adresse du compte ; un échec est sans conséquence : rien n'est affiché.
 func request_statistics(base_url: String) -> void:
 	_profile.cancel_request()
 	if session != "":
@@ -127,7 +153,11 @@ func _on_profile_completed(result: int, status: int, _headers: PackedStringArray
 	if result != HTTPRequest.RESULT_SUCCESS or status != 200:
 		return
 	var data: Variant = JSON.parse_string(body.get_string_from_utf8())
-	if not data is Dictionary or not data.get("statistiques") is Dictionary:
+	if not data is Dictionary:
+		return
+	var email: Variant = data.get("email")
+	email_received.emit(email if email is String else "")
+	if not data.get("statistiques") is Dictionary:
 		return
 	var statistics: Dictionary = data["statistiques"]
 	for key in ["victoires", "defaites", "egalites", "interruptions"]:
@@ -154,6 +184,12 @@ func _on_completed(result: int, status: int, _headers: PackedStringArray, body: 
 	_asked = ""
 	if result != HTTPRequest.RESULT_SUCCESS:
 		failed.emit("Serveur de joueurs injoignable")
+		return
+	if status == 204 and asked == "mot de passe": # réponses sans contenu
+		password_changed.emit()
+		return
+	if status == 204 and asked == "e-mail":
+		email_changed.emit(_email)
 		return
 	var json := JSON.new()
 	var data: Variant = null

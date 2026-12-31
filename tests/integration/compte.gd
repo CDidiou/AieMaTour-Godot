@@ -7,6 +7,8 @@ extends SceneTree
 const LobbyScene := preload("res://scenes/lobby/Lobby.tscn")
 const PlayersClient := preload("res://scripts/network/players_client.gd")
 const PASSWORD := "mot-de-passe-de-test"
+const NEW_PASSWORD := "un-nouveau-mot-de-passe"
+const INVITATION := "code-de-test" # défini par run_integration.py
 const TIMEOUT_MS := 15000
 
 var _failed := false
@@ -82,9 +84,69 @@ func _run() -> void:
 	await _wait("session refusée", func(): return lobby._screen == "accueil")
 	_check("reconnectez-vous" in lobby.statut.text and lobby._session == "", "session gardée")
 
+	await _close(lobby)
+	await _register_and_manage()
+
 	if not _failed:
 		print("[compte] SUCCÈS")
 		quit(0)
+
+
+# Un nouveau joueur s'inscrit, joue, gère son adresse et son mot de passe.
+func _register_and_manage() -> void:
+	var lobby = await _open()
+	lobby.players_input.text = "127.0.0.1"
+	lobby.play_button.pressed.emit()
+	lobby.register_button.pressed.emit()
+	_check(lobby._screen == "inscription", "inscription absente")
+	lobby.login_input.text = "carole"
+	lobby.pseudo_input.text = "Carole"
+	lobby.password_input.text = PASSWORD
+	lobby.confirm_input.text = "autre chose"
+	lobby.invitation_input.text = "mauvais-code"
+	lobby.play_button.pressed.emit()
+	_check("diffèrent" in lobby.statut.text, "confirmation non vérifiée")
+	lobby.confirm_input.text = PASSWORD
+	lobby.play_button.pressed.emit()
+	await _wait("code refusé", func(): return "invitation incorrect" in lobby.statut.text)
+	lobby.invitation_input.text = INVITATION
+	lobby.play_button.pressed.emit()
+	await _wait("compte créé", func(): return lobby._screen == "compte")
+	_check(lobby._account_name.text == "Carole", "pseudo du nouveau compte absent")
+	await _wait("serveurs", func(): return not lobby.servers.selected().is_empty())
+	lobby.play_button.pressed.emit()
+	await _wait("nouveau compte en jeu", func(): return lobby.choice.visible)
+	_check(lobby.get_meta("pseudo", "") == "Carole", "pseudo en jeu différent")
+	await _close(lobby)
+
+	lobby = await _open()
+	lobby.manage_button.pressed.emit()
+	_check(lobby._screen == "gestion", "gestion absente")
+	lobby.email_input.text = "carole@example.org"
+	lobby.email_button.pressed.emit()
+	await _wait("adresse enregistrée", func(): return "enregistrée" in lobby.statut.text)
+	lobby._on_bouton_retour_pressed()
+	lobby.manage_button.pressed.emit()
+	await _wait("adresse relue", func(): return lobby.email_input.text == "carole@example.org")
+
+	lobby.password_input.text = "pas-le-bon-mot-de-passe"
+	lobby.new_password_input.text = NEW_PASSWORD
+	lobby.confirm_input.text = NEW_PASSWORD
+	lobby.play_button.pressed.emit()
+	await _wait("ancien mot de passe refusé", func(): return "Ancien mot de passe incorrect" in lobby.statut.text)
+	_check(lobby._screen == "gestion" and lobby._session != "", "session perdue")
+	lobby.password_input.text = PASSWORD
+	lobby.play_button.pressed.emit()
+	await _wait("mot de passe changé", func(): return lobby._screen == "compte")
+	lobby.logout_button.pressed.emit()
+	await create_timer(0.5).timeout
+
+	lobby.play_button.pressed.emit()
+	lobby.login_input.text = "carole"
+	lobby.password_input.text = NEW_PASSWORD
+	lobby.play_button.pressed.emit()
+	await _wait("nouveau mot de passe", func(): return lobby._screen == "compte")
+	await _close(lobby)
 
 
 func _open():

@@ -180,6 +180,13 @@ def tester(args: argparse.Namespace, temporaire: Path) -> None:
         {**env_joueurs, "AIEMATOUR_MOT_DE_PASSE": "mot-de-passe-de-test"},
     )
 
+    lancer(
+        "Code d'invitation",
+        [*players, "inscription", "code", "code-de-test"],
+        temporaire,
+        env_joueurs,
+    )
+
     with en_fond("joueurs", players, 8780, temporaire, env_joueurs):
         fixture = [python_serveur, str(INTEGRATION / "server_fixture.py")]
         with en_fond("serveur-rapide", fixture, 8767, temporaire, env):

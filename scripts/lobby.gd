@@ -1,7 +1,8 @@
 extends Control
 # Une connexion, puis le choix solo ou duel : salon, partie, revanche.
-# Écrans du formulaire : accueil (compte ou invité), identification, invité,
-# compte. Une session enregistrée mène directement à « compte ».
+# Écrans du formulaire : accueil (compte ou invité), identification, inscription,
+# invité, compte et gestion du compte. Une session enregistrée mène directement à
+# « compte ».
 
 const GameView := preload("res://scripts/game/game_view.gd")
 const DuelRoom := preload("res://scripts/duel_room.gd")
@@ -32,9 +33,17 @@ var _wants_to_play := false # « Jouer » touché : le ticket suit la liste
 var code_input: LineEdit
 var login_input: LineEdit
 var password_input: LineEdit
+var new_password_input: LineEdit
+var confirm_input: LineEdit
+var pseudo_input: LineEdit
+var email_input: LineEdit
+var invitation_input: LineEdit
+var register_button: Button # identification : vers l'inscription
+var manage_button: Button # compte : vers la gestion
+var email_button: Button # gestion : enregistre ou retire l'adresse
 var _account_name: Label
 var _rows := {} # champ du formulaire -> son libellé
-var _screen := "accueil" # ou "identification", "invite", "compte"
+var _screen := "accueil" # ou "identification", "inscription", "invite", "compte", "gestion"
 var _session := "" # session du compte ; jamais le mot de passe
 var _pseudo := ""
 var _account_url := "" # serveur de joueurs qui a ouvert la session
@@ -93,6 +102,17 @@ func _ready() -> void:
 	code_input = _add_field("Code", "par Internet seulement", 128, true)
 	login_input = _add_field("Identifiant", "", 64, false)
 	password_input = _add_field("Mot de passe", "", 128, true)
+	new_password_input = _add_field("Nouveau", "8 caractères au moins", 128, true)
+	confirm_input = _add_field("Confirmation", "le même", 128, true)
+	pseudo_input = _add_field("Pseudo", "affiché en jeu", 32, false)
+	email_input = _add_field("E-mail", "facultatif", 254, false)
+	email_input.virtual_keyboard_type = LineEdit.KEYBOARD_TYPE_EMAIL_ADDRESS
+	invitation_input = _add_field("Invitation", "code reçu", 64, false)
+	register_button = _add_button("Créer un compte", func(): _show_screen("inscription"))
+	manage_button = _add_button("Gérer mon compte", func(): _show_screen("gestion"))
+	email_button = _add_button("Enregistrer l'e-mail", _save_email)
+	# « Se déconnecter » reste juste avant « Retour ».
+	logout_button.get_parent().move_child(manage_button, logout_button.get_index())
 	_account_name = Label.new()
 	_add_row("Connecté", _account_name)
 	_account_statistics = Label.new()
@@ -101,6 +121,7 @@ func _ready() -> void:
 	_add_row("Duels", _account_statistics)
 	login_input.text_submitted.connect(func(_text: String): password_input.grab_focus())
 	password_input.text_submitted.connect(func(_text: String): _log_in())
+	confirm_input.text_submitted.connect(func(_text: String): _on_bouton_connexion_pressed())
 	players_input.text_changed.connect(func(_text: String): _forget_servers())
 
 	players = PlayersClient.new()
@@ -111,6 +132,9 @@ func _ready() -> void:
 	players.logged_in.connect(_on_logged_in)
 	players.session_refused.connect(_on_session_refused)
 	players.statistics_received.connect(_on_statistics_received)
+	players.email_received.connect(_on_email_received)
+	players.password_changed.connect(_on_password_changed)
+	players.email_changed.connect(_on_email_changed)
 
 	servers = ServerList.new()
 	menu.add_child(servers)
@@ -146,11 +170,28 @@ func _notification(what: int) -> void:
 
 
 func _process(delta: float) -> void:
+	if DisplayServer.has_feature(DisplayServer.FEATURE_VIRTUAL_KEYBOARD):
+		_keep_field_visible()
 	if not (room.visible and room.salon_id == ""):
 		return
 	_list_timer -= delta
 	if _list_timer <= 0.0:
 		_request_list()
+
+
+# Le clavier du téléphone cache le bas de l'écran : le formulaire remonte assez
+# pour que le champ en cours de saisie reste visible.
+func _keep_field_visible() -> void:
+	var shift := 0.0
+	var field := get_viewport().gui_get_focus_owner()
+	var keyboard := DisplayServer.virtual_keyboard_get_height() # pixels de l'écran
+	if keyboard > 0 and field is LineEdit and menu.is_ancestor_of(field):
+		var height := get_viewport_rect().size.y
+		var visible_height := height - keyboard * height / DisplayServer.window_get_size().y
+		var bottom: float = field.get_global_rect().end.y - menu.position.y
+		shift = maxf(0.0, bottom + 12.0 - visible_height)
+	menu.offset_top = -shift
+	menu.offset_bottom = -shift
 
 
 func _request_list() -> void:
@@ -221,23 +262,50 @@ func _add_row(text: String, field: Control) -> void:
 	_rows[field] = label
 
 
+# Bouton propre à certains écrans, placé avant « Retour ».
+func _add_button(text: String, action: Callable) -> Button:
+	var button := Button.new()
+	button.text = text
+	button.custom_minimum_size = Vector2(280, 60)
+	button.add_theme_font_size_override("font_size", 28)
+	var back: Node = $MenuPrincipal/CentreBoutons/Boutons/BoutonRetour
+	back.get_parent().add_child(button)
+	back.get_parent().move_child(button, back.get_index())
+	button.pressed.connect(action)
+	return button
+
+
 func _show_screen(screen: String, message := "") -> void:
 	_screen = screen
-	players.session = _session if screen == "compte" else ""
-	password_input.clear()
+	players.session = _session if screen in ["compte", "gestion"] else ""
+	for secret in [password_input, new_password_input, confirm_input]:
+		secret.clear()
+	email_input.clear()
+	play_button.disabled = false
 	var shown: Array = {
 		"accueil": [players_input],
 		"identification": [login_input, password_input],
+		"inscription": [login_input, pseudo_input, password_input, confirm_input, email_input,
+				invitation_input],
 		"invite": [code_input],
 		"compte": [_account_name, _account_statistics],
+		"gestion": [password_input, new_password_input, confirm_input, email_input],
 	}[screen]
 	for field in _rows:
 		field.visible = field in shown
 		_rows[field].visible = field.visible
-	$MenuPrincipal/Titre.text = {"invite": "Mode invité", "compte": "Mon compte"}.get(screen, "Connexion")
-	play_button.text = {"accueil": "Connexion", "identification": "Se connecter"}.get(screen, "Jouer")
+	_rows[password_input].text = "Ancien" if screen == "gestion" else "Mot de passe"
+	_rows[confirm_input].text = "Confirmation"
+	$MenuPrincipal/Titre.text = {"invite": "Mode invité", "compte": "Mon compte",
+			"inscription": "Inscription", "gestion": "Gestion"}.get(screen, "Connexion")
+	play_button.text = {"accueil": "Connexion", "identification": "Se connecter",
+			"inscription": "Créer mon compte", "gestion": "Changer le mot de passe"}.get(screen, "Jouer")
 	guest_button.visible = screen == "accueil"
 	logout_button.visible = screen == "compte"
+	register_button.visible = screen == "identification"
+	manage_button.visible = screen == "compte"
+	email_button.visible = screen == "gestion"
+	email_button.disabled = false
 	_account_name.text = _pseudo
 	servers.visible = screen in ["invite", "compte"]
 	if screen == "compte":
@@ -253,7 +321,7 @@ func _show_screen(screen: String, message := "") -> void:
 
 # Redemandées à chaque retour sur un écran qui les montre : un duel a pu finir.
 func _refresh_statistics() -> void:
-	if _screen == "compte":
+	if _screen in ["compte", "gestion"]:
 		players.request_statistics(_account_url)
 
 
@@ -261,6 +329,12 @@ func _on_statistics_received(statistics: Dictionary) -> void:
 	_show_statistics("%d gagnés · %d perdus · %d nuls · %d interrompus" % [
 			int(statistics["victoires"]), int(statistics["defaites"]),
 			int(statistics["egalites"]), int(statistics["interruptions"])])
+
+
+# Préremplit le champ, sans écraser une saisie commencée.
+func _on_email_received(email: String) -> void:
+	if _screen == "gestion" and email_input.text == "":
+		email_input.text = email
 
 
 func _show_statistics(text: String) -> void:
@@ -293,8 +367,9 @@ func _log_in() -> void:
 	if url == "":
 		return
 	var identifiant := login_input.text.strip_edges()
-	if identifiant == "" or password_input.text.length() < 4:
-		statut.text = "Saisissez l'identifiant et le mot de passe (4 caractères au moins)"
+	if identifiant == "" or password_input.text.length() < PlayersClient.PASSWORD_MIN:
+		statut.text = "Saisissez l'identifiant et le mot de passe (%d caractères au moins)" \
+				% PlayersClient.PASSWORD_MIN
 		return
 	play_button.disabled = true
 	statut.text = "Connexion au compte…"
@@ -302,10 +377,75 @@ func _log_in() -> void:
 	players.login(url, identifiant, password_input.text)
 
 
+# Vrai si le nouveau mot de passe convient ; sinon le dit.
+func _check_new_password(password: String) -> bool:
+	if password.length() < PlayersClient.PASSWORD_MIN:
+		statut.text = "Mot de passe : %d caractères au moins" % PlayersClient.PASSWORD_MIN
+	elif password != confirm_input.text:
+		statut.text = "Les deux saisies du mot de passe diffèrent"
+	else:
+		return true
+	return false
+
+
+func _register() -> void:
+	if play_button.disabled:
+		return
+	var url := _checked_url(true)
+	if url == "":
+		return
+	var identifiant := login_input.text.strip_edges()
+	var pseudo := pseudo_input.text.strip_edges()
+	var code := invitation_input.text.strip_edges()
+	if identifiant == "" or pseudo == "" or code == "":
+		statut.text = "Saisissez l'identifiant, le pseudo et le code d'invitation"
+		return
+	if not _check_new_password(password_input.text):
+		return
+	play_button.disabled = true
+	statut.text = "Création du compte…"
+	_account_url = url
+	players.register(url, identifiant, pseudo, password_input.text, code,
+			email_input.text.strip_edges())
+
+
+func _change_password() -> void:
+	if play_button.disabled:
+		return
+	if password_input.text == "":
+		statut.text = "Saisissez l'ancien mot de passe"
+		return
+	if not _check_new_password(new_password_input.text):
+		return
+	play_button.disabled = true
+	email_button.disabled = true # une demande à la fois
+	statut.text = "Changement du mot de passe…"
+	players.change_password(_account_url, password_input.text, new_password_input.text)
+
+
+func _on_password_changed() -> void:
+	_show_screen("compte", "Mot de passe changé")
+
+
+func _save_email() -> void:
+	play_button.disabled = true
+	email_button.disabled = true
+	statut.text = "Enregistrement…"
+	players.set_email(_account_url, email_input.text.strip_edges())
+
+
+func _on_email_changed(email: String) -> void:
+	play_button.disabled = false
+	email_button.disabled = false
+	statut.text = "Adresse retirée" if email == "" else "Adresse enregistrée"
+
+
 func _on_logged_in(session: String, pseudo: String) -> void:
 	_session = session
 	_pseudo = pseudo
 	login_input.clear()
+	pseudo_input.clear()
+	invitation_input.clear()
 	_save_account()
 	_show_screen("compte")
 
@@ -336,6 +476,12 @@ func _on_bouton_connexion_pressed() -> void:
 		return
 	if _screen == "identification":
 		_log_in()
+		return
+	if _screen == "inscription":
+		_register()
+		return
+	if _screen == "gestion":
+		_change_password()
 		return
 
 	var url := _checked_url(_screen == "compte")
@@ -383,6 +529,7 @@ func _on_ticket_received(ticket: String, addresses: Array, min_server_version: S
 func _on_players_failed(message: String) -> void:
 	_wants_to_play = false
 	play_button.disabled = false
+	email_button.disabled = false
 	statut.text = message
 	if servers.selected().is_empty():
 		_players_url = ""
@@ -393,6 +540,10 @@ func _on_players_failed(message: String) -> void:
 func _on_bouton_retour_pressed() -> void:
 	if _screen in ["identification", "invite"]:
 		_show_screen("accueil")
+	elif _screen == "inscription":
+		_show_screen("identification")
+	elif _screen == "gestion":
+		_show_screen("compte")
 	else:
 		_leave_to_main()
 
