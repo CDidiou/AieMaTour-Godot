@@ -20,6 +20,7 @@ func _run() -> void:
 	await process_frame
 	lobby.players_input.text = OS.get_environment("AIEMATOUR_JOUEURS")
 	lobby.guest_button.pressed.emit()
+	lobby.play_button.pressed.emit() # menu : « Jouer »
 	lobby.code_input.text = ""
 	lobby._on_bouton_connexion_pressed()
 	await _wait("refus sans code", func(): return "refusé" in lobby.statut.text)

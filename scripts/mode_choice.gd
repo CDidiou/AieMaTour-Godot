@@ -58,7 +58,7 @@ func _ready() -> void:
 	_duel = _button("Duel")
 	_duel.pressed.connect(func(): duel_requested.emit())
 	column.add_child(_duel)
-	var leave := _button("Se déconnecter")
+	var leave := _button("Retour au menu")
 	leave.pressed.connect(func(): disconnect_requested.emit())
 	column.add_child(leave)
 	_versions = _label("", 16)

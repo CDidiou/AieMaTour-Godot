@@ -135,7 +135,8 @@ func _headers_for_request() -> PackedStringArray:
 	return headers
 
 
-# Statistiques et adresse du compte ; un échec est sans conséquence : rien n'est affiché.
+# Statistiques et adresse du compte, demandées au menu. Un échec n'empêche rien,
+# mais une session refusée ou un client trop ancien sont signalés.
 func request_statistics(base_url: String) -> void:
 	_profile.cancel_request()
 	if session != "":
@@ -150,10 +151,18 @@ func cancel() -> void:
 
 
 func _on_profile_completed(result: int, status: int, _headers: PackedStringArray, body: PackedByteArray) -> void:
-	if result != HTTPRequest.RESULT_SUCCESS or status != 200:
+	if result != HTTPRequest.RESULT_SUCCESS:
 		return
 	var data: Variant = JSON.parse_string(body.get_string_from_utf8())
 	if not data is Dictionary:
+		return
+	if status == 401:
+		session_refused.emit()
+		return
+	if status == 426:
+		failed.emit(str(data.get("message", "Mettez le jeu à jour")))
+		return
+	if status != 200:
 		return
 	var email: Variant = data.get("email")
 	email_received.emit(email if email is String else "")

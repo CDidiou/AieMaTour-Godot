@@ -113,7 +113,8 @@ func _connect():
 		lobby.set_meta("pseudo", profile["pseudo"]))
 	lobby.players_input.text = "127.0.0.1"
 	lobby.guest_button.pressed.emit()
-	lobby.play_button.pressed.emit()
+	lobby.play_button.pressed.emit() # menu : « Jouer »
+	lobby.play_button.pressed.emit() # choix du serveur
 	await _wait("connexion d'un invité", func(): return lobby.choice.visible)
 	return lobby
 

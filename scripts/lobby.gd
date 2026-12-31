@@ -1,8 +1,9 @@
 extends Control
-# Une connexion, puis le choix solo ou duel : salon, partie, revanche.
-# Écrans du formulaire : accueil (compte ou invité), identification, inscription,
-# invité, compte et gestion du compte. Une session enregistrée mène directement à
-# « compte ».
+# Scène principale. D'abord s'identifier (compte ou invité), puis le menu du jeu ;
+# « Jouer » mène au choix du serveur, puis au solo ou au duel.
+# Écrans du formulaire : accueil, identification, inscription, menu, gestion du
+# compte, et choix du serveur (« compte » ou « invite »). Une session enregistrée
+# mène directement au menu.
 
 const GameView := preload("res://scripts/game/game_view.gd")
 const DuelRoom := preload("res://scripts/duel_room.gd")
@@ -10,6 +11,8 @@ const ModeChoice := preload("res://scripts/mode_choice.gd")
 const ServerList := preload("res://scripts/server_list.gd")
 const PlayersClient := preload("res://scripts/network/players_client.gd")
 const ThemeStore := preload("res://scripts/theme_store.gd")
+const Settings := preload("res://scripts/settings.gd")
+const Catalog := preload("res://scripts/catalog.gd")
 const PREFS_PATH := "user://client.cfg"
 const DIFFICULTIES := ["decouverte", "facile", "normal", "difficile", "expert"]
 const DIFFICULTY_LABELS := ["Découverte", "Facile", "Normal", "Difficile", "Expert"]
@@ -41,9 +44,14 @@ var invitation_input: LineEdit
 var register_button: Button # identification : vers l'inscription
 var manage_button: Button # compte : vers la gestion
 var email_button: Button # gestion : enregistre ou retire l'adresse
+var cards_button: Button
+var settings_button: Button
+var quit_button: Button
+var _page: Control # réglages ou catalogue, par-dessus le menu
+var _footer: Array[Label] = [] # version, et thème refusé : accueil et menu
 var _account_name: Label
 var _rows := {} # champ du formulaire -> son libellé
-var _screen := "accueil" # ou "identification", "inscription", "invite", "compte", "gestion"
+var _screen := "accueil" # ou "identification", "inscription", "menu", "gestion", "invite", "compte"
 var _session := "" # session du compte ; jamais le mot de passe
 var _pseudo := ""
 var _account_url := "" # serveur de joueurs qui a ouvert la session
@@ -63,15 +71,7 @@ var _opponent_name := ""
 func _ready() -> void:
 	ThemeStore.apply(get_window())
 	ThemeStore.apply_title($MenuPrincipal/Titre)
-	game = GameView.new()
-	game.hide()
-	add_child(game)
-	game.deploy_requested.connect(_on_deploy_requested)
-	game.abandon_requested.connect(func(): api_client.send("abandonner", {}, _partie_id))
-	game.replay_requested.connect(_on_replay_requested)
-	game.leave_requested.connect(_on_leave_requested)
-	game.reaction_requested.connect(func(emoji: String):
-		api_client.send("reaction", {"reaction": emoji}, _partie_id))
+	_create_game()
 
 	choice = ModeChoice.new()
 	choice.hide()
@@ -109,10 +109,18 @@ func _ready() -> void:
 	email_input.virtual_keyboard_type = LineEdit.KEYBOARD_TYPE_EMAIL_ADDRESS
 	invitation_input = _add_field("Invitation", "code reçu", 64, false)
 	register_button = _add_button("Créer un compte", func(): _show_screen("inscription"))
-	manage_button = _add_button("Gérer mon compte", func(): _show_screen("gestion"))
+	manage_button = _add_button("Mon compte", func(): _show_screen("gestion"))
 	email_button = _add_button("Enregistrer l'e-mail", _save_email)
-	# « Se déconnecter » reste juste avant « Retour ».
-	logout_button.get_parent().move_child(manage_button, logout_button.get_index())
+	cards_button = _add_button("Cartes", func(): _open_page(Catalog.new()))
+	settings_button = _add_button("Réglages", func(): _open_page(Settings.new()))
+	quit_button = _add_button("Quitter", func(): get_tree().quit())
+	# Ordre du menu : Jouer, Cartes, Réglages, Mon compte, Se déconnecter, Quitter.
+	var buttons := play_button.get_parent()
+	var wanted: Array[Button] = [play_button, guest_button, register_button, email_button,
+			cards_button, settings_button, manage_button, logout_button]
+	for index in wanted.size():
+		buttons.move_child(wanted[index], index)
+	_add_footer()
 	_account_name = Label.new()
 	_add_row("Connecté", _account_name)
 	_account_statistics = Label.new()
@@ -146,7 +154,7 @@ func _ready() -> void:
 	for label in DIFFICULTY_LABELS:
 		choice.difficulty.add_item(label)
 	_load_prefs()
-	_show_screen("compte" if _session != "" else "accueil")
+	_show_screen("menu" if _session != "" else "accueil")
 	# Le bouton « retour » d'Android ne doit pas fermer l'application en pleine partie.
 	get_tree().quit_on_go_back = false
 
@@ -159,12 +167,16 @@ func _exit_tree() -> void:
 func _notification(what: int) -> void:
 	if what != NOTIFICATION_WM_GO_BACK_REQUEST:
 		return
-	if game.visible:
+	if _page != null: # catalogue ou réglages
+		_close_page()
+	elif game.visible:
 		game.go_back()
 	elif room.visible:
 		room.go_back()
 	elif choice.visible: # on quitte le serveur de jeu
 		_leave_to_main()
+	elif _screen in ["accueil", "menu"]:
+		get_tree().quit()
 	else:
 		_on_bouton_retour_pressed()
 
@@ -192,6 +204,58 @@ func _keep_field_visible() -> void:
 		shift = maxf(0.0, bottom + 12.0 - visible_height)
 	menu.offset_top = -shift
 	menu.offset_bottom = -shift
+
+
+func _create_game() -> void:
+	game = GameView.new()
+	game.hide()
+	add_child(game)
+	game.deploy_requested.connect(_on_deploy_requested)
+	game.abandon_requested.connect(func(): api_client.send("abandonner", {}, _partie_id))
+	game.replay_requested.connect(_on_replay_requested)
+	game.leave_requested.connect(_on_leave_requested)
+	game.reaction_requested.connect(func(emoji: String):
+		api_client.send("reaction", {"reaction": emoji}, _partie_id))
+
+
+func _add_footer() -> void:
+	var version := Label.new()
+	version.name = "Version"
+	version.text = "Version " + api_client.client_version().trim_prefix("godot-")
+	_footer.append(version)
+	if ThemeStore.load_error != "": # sinon un thème refusé ne se voit qu'aux dessins de repli
+		var error := Label.new()
+		error.text = ThemeStore.load_error
+		error.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		error.custom_minimum_size = Vector2(300, 0)
+		error.add_theme_color_override("font_color", Color8(255, 115, 115))
+		_footer.append(error)
+	for label in _footer:
+		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		menu.add_child(label)
+
+
+func _open_page(page: Control) -> void:
+	_page = page
+	_page.closed.connect(_close_page)
+	add_child(_page)
+
+
+# Les réglages ont pu changer le thème et la difficulté.
+func _close_page() -> void:
+	if _page == null:
+		return
+	var changed := _page is Settings
+	_page.queue_free()
+	_page = null
+	if not changed:
+		return
+	ThemeStore.apply(get_window())
+	ThemeStore.apply_title($MenuPrincipal/Titre)
+	remove_child(game)
+	game.queue_free()
+	_create_game() # ses couleurs et images sont lues à la création
+	_load_difficulty()
 
 
 func _request_list() -> void:
@@ -277,7 +341,7 @@ func _add_button(text: String, action: Callable) -> Button:
 
 func _show_screen(screen: String, message := "") -> void:
 	_screen = screen
-	players.session = _session if screen in ["compte", "gestion"] else ""
+	players.session = _session if screen in ["menu", "compte", "gestion"] else ""
 	for secret in [password_input, new_password_input, confirm_input]:
 		secret.clear()
 	email_input.clear()
@@ -287,8 +351,9 @@ func _show_screen(screen: String, message := "") -> void:
 		"identification": [login_input, password_input],
 		"inscription": [login_input, pseudo_input, password_input, confirm_input, email_input,
 				invitation_input],
+		"menu": [_account_name, _account_statistics] if _session != "" else [],
 		"invite": [code_input],
-		"compte": [_account_name, _account_statistics],
+		"compte": [],
 		"gestion": [password_input, new_password_input, confirm_input, email_input],
 	}[screen]
 	for field in _rows:
@@ -296,19 +361,26 @@ func _show_screen(screen: String, message := "") -> void:
 		_rows[field].visible = field.visible
 	_rows[password_input].text = "Ancien" if screen == "gestion" else "Mot de passe"
 	_rows[confirm_input].text = "Confirmation"
-	$MenuPrincipal/Titre.text = {"invite": "Mode invité", "compte": "Mon compte",
-			"inscription": "Inscription", "gestion": "Gestion"}.get(screen, "Connexion")
+	$MenuPrincipal/Titre.text = {"identification": "Connexion", "inscription": "Inscription",
+			"gestion": "Mon compte", "invite": "Jouer", "compte": "Jouer"}.get(screen, "AieMaTour")
 	play_button.text = {"accueil": "Connexion", "identification": "Se connecter",
 			"inscription": "Créer mon compte", "gestion": "Changer le mot de passe"}.get(screen, "Jouer")
 	guest_button.visible = screen == "accueil"
-	logout_button.visible = screen == "compte"
 	register_button.visible = screen == "identification"
-	manage_button.visible = screen == "compte"
 	email_button.visible = screen == "gestion"
+	cards_button.visible = screen == "menu"
+	settings_button.visible = screen == "menu"
+	manage_button.visible = screen == "menu" and _session != ""
+	logout_button.visible = screen == "menu"
+	logout_button.text = "Se déconnecter" if _session != "" else "Quitter le mode invité"
+	quit_button.visible = screen in ["accueil", "menu"]
+	$MenuPrincipal/CentreBoutons/Boutons/BoutonRetour.visible = not quit_button.visible
+	for label in _footer:
+		label.visible = quit_button.visible
 	email_button.disabled = false
 	_account_name.text = _pseudo
 	servers.visible = screen in ["invite", "compte"]
-	if screen == "compte":
+	if _session != "" and screen in ["menu", "compte"]:
 		players_input.text = _account_url
 	if servers.visible:
 		_refresh_servers()
@@ -321,7 +393,7 @@ func _show_screen(screen: String, message := "") -> void:
 
 # Redemandées à chaque retour sur un écran qui les montre : un duel a pu finir.
 func _refresh_statistics() -> void:
-	if _screen in ["compte", "gestion"]:
+	if _session != "" and _screen in ["menu", "compte", "gestion"]:
 		players.request_statistics(_account_url)
 
 
@@ -357,7 +429,7 @@ func _on_bouton_invite_pressed() -> void:
 	if _checked_url(false) == "":
 		return
 	_save_prefs()
-	_show_screen("invite")
+	_show_screen("menu", "Vous jouez en invité")
 
 
 func _log_in() -> void:
@@ -424,7 +496,7 @@ func _change_password() -> void:
 
 
 func _on_password_changed() -> void:
-	_show_screen("compte", "Mot de passe changé")
+	_show_screen("menu", "Mot de passe changé")
 
 
 func _save_email() -> void:
@@ -447,10 +519,13 @@ func _on_logged_in(session: String, pseudo: String) -> void:
 	pseudo_input.clear()
 	invitation_input.clear()
 	_save_account()
-	_show_screen("compte")
+	_show_screen("menu")
 
 
 func _on_bouton_deconnexion_pressed() -> void:
+	if _session == "": # invité : rien à fermer
+		_show_screen("accueil")
+		return
 	players.logout(_account_url, _session)
 	_forget_account()
 	_show_screen("accueil", "Vous êtes déconnecté")
@@ -479,6 +554,9 @@ func _on_bouton_connexion_pressed() -> void:
 		return
 	if _screen == "inscription":
 		_register()
+		return
+	if _screen == "menu":
+		_show_screen("compte" if _session != "" else "invite")
 		return
 	if _screen == "gestion":
 		_change_password()
@@ -536,22 +614,28 @@ func _on_players_failed(message: String) -> void:
 		servers.clear()
 
 
-# Retour du formulaire : à l'accueil, ou au menu principal.
+# Retour du formulaire : à l'écran précédent.
 func _on_bouton_retour_pressed() -> void:
-	if _screen in ["identification", "invite"]:
+	if _screen == "identification":
 		_show_screen("accueil")
 	elif _screen == "inscription":
 		_show_screen("identification")
 	elif _screen == "gestion":
-		_show_screen("compte")
-	else:
-		_leave_to_main()
+		_show_screen("menu")
+	elif _screen in ["invite", "compte"]:
+		_leave_to_main() # une connexion a pu être commencée
 
 
+# Quitte le serveur de jeu et revient au menu.
 func _leave_to_main() -> void:
-	players.cancel()
 	api_client.disconnect_from_server()
-	get_tree().change_scene_to_file("res://scenes/Main.tscn")
+	_mode = ""
+	_starting = false
+	_partie_id = ""
+	api_client.expect_traffic = false
+	DisplayServer.screen_set_keep_on(false)
+	_show_only(menu)
+	_show_screen("menu")
 
 
 func _on_status_changed(message: String) -> void:
@@ -854,12 +938,18 @@ func _load_prefs() -> void:
 			"" if mobile else "http://127.0.0.1:%d" % PlayersClient.DEFAULT_PORT)
 	code_input.text = prefs.get_value("serveur", "code", "")
 	servers.selected_id = prefs.get_value("joueurs", "instance", "")
-	choice.difficulty.select(clampi(prefs.get_value("connexion", "difficulte", 2), 0, DIFFICULTIES.size() - 1))
+	_load_difficulty()
 	_session = str(prefs.get_value("compte", "session", ""))
 	_pseudo = str(prefs.get_value("compte", "pseudo", ""))
 	_account_url = str(prefs.get_value("compte", "adresse", ""))
 	if not PlayersClient.is_safe_for_account(_account_url):
 		_session = ""
+
+
+func _load_difficulty() -> void:
+	var prefs := ConfigFile.new()
+	prefs.load(PREFS_PATH)
+	choice.difficulty.select(clampi(prefs.get_value("connexion", "difficulte", 2), 0, DIFFICULTIES.size() - 1))
 
 
 # La session et son serveur de joueurs, pour le prochain lancement.

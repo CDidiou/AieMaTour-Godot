@@ -38,7 +38,8 @@ func _run() -> void:
 	await _wait("refus du mot de passe", func(): return "incorrect" in lobby.statut.text)
 	lobby.password_input.text = PASSWORD
 	lobby.play_button.pressed.emit()
-	await _wait("compte ouvert", func(): return lobby._screen == "compte")
+	await _wait("compte ouvert", func(): return lobby._screen == "menu")
+	_check_menu(lobby, true)
 	_check(lobby._account_name.text == "Alice", "pseudo du compte absent")
 	await _wait("statistiques du compte", func(): return lobby._account_statistics.text.begins_with("0 gagnés"))
 	_check(lobby.password_input.text == "", "mot de passe resté à l'écran")
@@ -49,7 +50,9 @@ func _run() -> void:
 
 	# Nouveau lancement : pas d'identification.
 	lobby = await _open()
-	_check(lobby._screen == "compte" and lobby._session == session, "session non conservée")
+	_check(lobby._screen == "menu" and lobby._session == session, "session non conservée")
+	lobby.play_button.pressed.emit()
+	_check(lobby._screen == "compte", "choix du serveur absent")
 	lobby.play_button.pressed.emit()
 	await _wait("connexion au serveur de jeu", func(): return lobby.choice.visible)
 	_check(lobby.get_meta("pseudo", "") == "Alice", "pseudo différent de celui du compte")
@@ -62,6 +65,7 @@ func _run() -> void:
 	lobby.players.ticket_received.connect(func(ticket: String, addresses: Array, minimum: String):
 		_check(minimum != "", "minimum du serveur de jeu absent du ticket")
 		lobby._on_ticket_received(ticket, addresses, "99.0.0"))
+	lobby.play_button.pressed.emit()
 	lobby.play_button.pressed.emit()
 	await _wait("serveur de jeu trop ancien", func(): return "doit être mis à jour" in lobby.statut.text)
 	_check(not lobby.choice.visible and lobby.menu.visible, "serveur trop ancien utilisé")
@@ -85,6 +89,7 @@ func _run() -> void:
 	_check("reconnectez-vous" in lobby.statut.text and lobby._session == "", "session gardée")
 
 	await _close(lobby)
+	await _guest_menu()
 	await _register_and_manage()
 
 	if not _failed:
@@ -111,12 +116,15 @@ func _register_and_manage() -> void:
 	await _wait("code refusé", func(): return "invitation incorrect" in lobby.statut.text)
 	lobby.invitation_input.text = INVITATION
 	lobby.play_button.pressed.emit()
-	await _wait("compte créé", func(): return lobby._screen == "compte")
+	await _wait("compte créé", func(): return lobby._screen == "menu")
 	_check(lobby._account_name.text == "Carole", "pseudo du nouveau compte absent")
+	lobby.play_button.pressed.emit() # menu : « Jouer »
 	await _wait("serveurs", func(): return not lobby.servers.selected().is_empty())
 	lobby.play_button.pressed.emit()
 	await _wait("nouveau compte en jeu", func(): return lobby.choice.visible)
 	_check(lobby.get_meta("pseudo", "") == "Carole", "pseudo en jeu différent")
+	lobby.choice.disconnect_requested.emit() # « Retour au menu »
+	_check(lobby.menu.visible and lobby._screen == "menu", "pas de retour au menu")
 	await _close(lobby)
 
 	lobby = await _open()
@@ -137,7 +145,7 @@ func _register_and_manage() -> void:
 	_check(lobby._screen == "gestion" and lobby._session != "", "session perdue")
 	lobby.password_input.text = PASSWORD
 	lobby.play_button.pressed.emit()
-	await _wait("mot de passe changé", func(): return lobby._screen == "compte")
+	await _wait("mot de passe changé", func(): return lobby._screen == "menu")
 	lobby.logout_button.pressed.emit()
 	await create_timer(0.5).timeout
 
@@ -145,8 +153,37 @@ func _register_and_manage() -> void:
 	lobby.login_input.text = "carole"
 	lobby.password_input.text = NEW_PASSWORD
 	lobby.play_button.pressed.emit()
-	await _wait("nouveau mot de passe", func(): return lobby._screen == "compte")
+	await _wait("nouveau mot de passe", func(): return lobby._screen == "menu")
 	await _close(lobby)
+
+
+# Invité : le menu, ses pages, puis le retour à l'accueil.
+func _guest_menu() -> void:
+	var lobby = await _open()
+	_check(lobby._screen == "accueil" and lobby.quit_button.visible, "accueil après déconnexion")
+	lobby.players_input.text = "127.0.0.1"
+	lobby.guest_button.pressed.emit()
+	_check(lobby._screen == "menu", "menu absent en invité")
+	_check_menu(lobby, false)
+	for button in [lobby.cards_button, lobby.settings_button]:
+		button.pressed.emit()
+		_check(lobby._page != null, "page absente : " + button.text)
+		lobby._page.closed.emit()
+		_check(lobby._page == null and lobby._screen == "menu", "page non fermée : " + button.text)
+		await process_frame
+	lobby.play_button.pressed.emit()
+	_check(lobby._screen == "invite", "choix du serveur invité absent")
+	lobby._on_bouton_retour_pressed()
+	_check(lobby._screen == "menu", "« Retour » ne ramène pas au menu")
+	lobby.logout_button.pressed.emit()
+	_check(lobby._screen == "accueil", "pas de retour à l'accueil")
+	await _close(lobby)
+
+
+func _check_menu(lobby, account: bool) -> void:
+	_check(lobby.play_button.text == "Jouer" and lobby.cards_button.visible
+			and lobby.settings_button.visible and lobby.quit_button.visible, "menu incomplet")
+	_check(lobby.manage_button.visible == account, "« Mon compte » mal affiché")
 
 
 func _open():
