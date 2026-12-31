@@ -37,6 +37,7 @@ func _run() -> void:
 	lobby.play_button.pressed.emit()
 	await _wait("compte ouvert", func(): return lobby._screen == "compte")
 	_check(lobby._account_name.text == "Alice", "pseudo du compte absent")
+	await _wait("statistiques du compte", func(): return lobby._account_statistics.text.begins_with("0 gagnés"))
 	_check(lobby.password_input.text == "", "mot de passe resté à l'écran")
 	var saved := FileAccess.get_file_as_string(lobby.PREFS_PATH)
 	_check(lobby._session in saved and not PASSWORD in saved, "préférences inattendues")
@@ -49,11 +50,13 @@ func _run() -> void:
 	lobby.play_button.pressed.emit()
 	await _wait("connexion au serveur de jeu", func(): return lobby.choice.visible)
 	_check(lobby.get_meta("pseudo", "") == "Alice", "pseudo différent de celui du compte")
+	await _wait("statistiques au choix du mode", func(): return lobby.choice._statistics.visible)
 	await _close(lobby)
 
 	lobby = await _open()
 	lobby.logout_button.pressed.emit()
 	_check(lobby._screen == "accueil" and lobby._session == "", "toujours connecté")
+	_check(not lobby.choice._statistics.visible, "statistiques gardées après la déconnexion")
 	await create_timer(0.5).timeout # le serveur ferme la session
 	await _close(lobby)
 

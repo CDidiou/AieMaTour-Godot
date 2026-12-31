@@ -6,6 +6,7 @@ signal servers_received(servers: Array) # {instance_id, nom, adresses, code_invi
 signal ticket_received(ticket: String, addresses: Array)
 signal logged_in(session: String, pseudo: String)
 signal session_refused() # la session présentée ne vaut plus rien
+signal statistics_received(statistics: Dictionary) # duels du compte
 signal failed(message: String)
 
 const DEFAULT_PORT := 8780
@@ -14,6 +15,7 @@ const TIMEOUT := 8.0 # secondes
 var session := "" # présentée avec les demandes ; vide pour un invité
 var _http: HTTPRequest
 var _goodbye: HTTPRequest # fermeture de session : n'est pas abandonnée avec le reste
+var _profile: HTTPRequest # profil du compte : n'interrompt pas les autres demandes
 var _asked := "" # « serveurs », « ticket » ou « session »
 
 
@@ -27,6 +29,11 @@ func _init() -> void:
 	_goodbye.max_redirects = 0
 	add_child(_goodbye)
 	_http.request_completed.connect(_on_completed)
+	_profile = HTTPRequest.new()
+	_profile.timeout = TIMEOUT
+	_profile.max_redirects = 0
+	add_child(_profile)
+	_profile.request_completed.connect(_on_profile_completed)
 
 
 # « 192.168.1.20 » devient « http://192.168.1.20:8780 » ; une adresse avec son
@@ -93,14 +100,36 @@ func request_ticket(base_url: String, instance_id: String) -> void:
 			JSON.stringify({"instance_id": instance_id}))
 
 
-# Abandonne la demande en cours : aucun signal ne suivra.
+# Statistiques du compte ; un échec est sans conséquence : rien n'est affiché.
+func request_statistics(base_url: String) -> void:
+	_profile.cancel_request()
+	if session != "":
+		_profile.request(base_url + "/v1/moi", PackedStringArray(["Authorization: Bearer " + session]))
+
+
+# Abandonne les demandes en cours : aucun signal ne suivra.
 func cancel() -> void:
 	_asked = ""
 	_http.cancel_request()
+	_profile.cancel_request()
+
+
+func _on_profile_completed(result: int, status: int, _headers: PackedStringArray, body: PackedByteArray) -> void:
+	if result != HTTPRequest.RESULT_SUCCESS or status != 200:
+		return
+	var data: Variant = JSON.parse_string(body.get_string_from_utf8())
+	if not data is Dictionary or not data.get("statistiques") is Dictionary:
+		return
+	var statistics: Dictionary = data["statistiques"]
+	for key in ["victoires", "defaites", "egalites", "interruptions"]:
+		if not (statistics.get(key) is float or statistics.get(key) is int):
+			return
+	statistics_received.emit(statistics)
 
 
 func _request(what: String, url: String, method: HTTPClient.Method, body := "") -> void:
-	cancel()
+	_asked = ""
+	_http.cancel_request()
 	_asked = what
 	var headers := PackedStringArray()
 	if body != "":

@@ -47,6 +47,7 @@ var _starting := false # solo : salon demandé, partie pas encore commencée
 var _action_count := 0
 var _list_timer := 0.0
 var _my_name := ""
+var _account_statistics: Label # duels du compte, sur l'écran « Mon compte »
 var _opponent_name := ""
 
 
@@ -94,6 +95,10 @@ func _ready() -> void:
 	password_input = _add_field("Mot de passe", "", 128, true)
 	_account_name = Label.new()
 	_add_row("Connecté", _account_name)
+	_account_statistics = Label.new()
+	_account_statistics.custom_minimum_size = Vector2(220, 0)
+	_account_statistics.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_add_row("Duels", _account_statistics)
 	login_input.text_submitted.connect(func(_text: String): password_input.grab_focus())
 	password_input.text_submitted.connect(func(_text: String): _log_in())
 	players_input.text_changed.connect(func(_text: String): _forget_servers())
@@ -105,11 +110,14 @@ func _ready() -> void:
 	players.failed.connect(_on_players_failed)
 	players.logged_in.connect(_on_logged_in)
 	players.session_refused.connect(_on_session_refused)
+	players.statistics_received.connect(_on_statistics_received)
 
 	servers = ServerList.new()
 	menu.add_child(servers)
 	menu.move_child(servers, $MenuPrincipal/CentreFormulaire.get_index() + 1)
-	servers.refresh_requested.connect(_refresh_servers)
+	servers.refresh_requested.connect(func():
+		_refresh_servers()
+		_refresh_statistics())
 
 	for label in DIFFICULTY_LABELS:
 		choice.difficulty.add_item(label)
@@ -221,7 +229,7 @@ func _show_screen(screen: String, message := "") -> void:
 		"accueil": [players_input],
 		"identification": [login_input, password_input],
 		"invite": [code_input],
-		"compte": [_account_name],
+		"compte": [_account_name, _account_statistics],
 	}[screen]
 	for field in _rows:
 		field.visible = field in shown
@@ -238,7 +246,26 @@ func _show_screen(screen: String, message := "") -> void:
 		_refresh_servers()
 	else:
 		_forget_servers()
+	_show_statistics("")
+	_refresh_statistics()
 	statut.text = message
+
+
+# Redemandées à chaque retour sur un écran qui les montre : un duel a pu finir.
+func _refresh_statistics() -> void:
+	if _screen == "compte":
+		players.request_statistics(_account_url)
+
+
+func _on_statistics_received(statistics: Dictionary) -> void:
+	_show_statistics("%d gagnés · %d perdus · %d nuls · %d interrompus" % [
+			int(statistics["victoires"]), int(statistics["defaites"]),
+			int(statistics["egalites"]), int(statistics["interruptions"])])
+
+
+func _show_statistics(text: String) -> void:
+	_account_statistics.text = text
+	choice.show_statistics("" if text == "" else "Duels : " + text)
 
 
 # Adresse saisie sur l'accueil ; vide, avec un message, si elle ne convient pas.
@@ -421,6 +448,7 @@ func _back_to_choice(message := "") -> void:
 	choice.set_busy(false)
 	choice.show_message(message)
 	_show_only(choice)
+	_refresh_statistics()
 	DisplayServer.screen_set_keep_on(false)
 
 

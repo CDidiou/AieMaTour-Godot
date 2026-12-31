@@ -95,6 +95,7 @@ Le portage est actuellement en phase de prototype.
 - [x] Connexion au serveur Python.
 - [x] Handshake du protocole VP1.0.
 - [x] Authentification d'un joueur.
+- [x] Mise à jour en protocole VP2.0.
 
 ### À développer
 

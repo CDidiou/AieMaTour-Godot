@@ -10,6 +10,7 @@ const ThemeStore := preload("res://scripts/theme_store.gd")
 var difficulty: OptionButton
 
 var _message: Label
+var _statistics: Label
 var _solo: Button
 var _duel: Button
 var _versions: Label
@@ -41,6 +42,9 @@ func _ready() -> void:
 	column.add_child(title)
 	_message = _label("", 20)
 	column.add_child(_message)
+	_statistics = _label("", 18)
+	_statistics.hide()
+	column.add_child(_statistics)
 
 	column.add_child(_label("Difficulté du solo", 20))
 	difficulty = OptionButton.new()
@@ -63,6 +67,12 @@ func _ready() -> void:
 
 func show_message(text: String) -> void:
 	_message.text = text
+
+
+# Vide pour un invité : la ligne disparaît.
+func show_statistics(text: String) -> void:
+	_statistics.text = text
+	_statistics.visible = text != ""
 
 
 func show_versions(client: String, server: String) -> void:
