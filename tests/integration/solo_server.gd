@@ -46,7 +46,7 @@ func _run() -> void:
 	var players: Node = PlayersClientScript.new()
 	root.add_child(players)
 	players.failed.connect(_fail)
-	players.ticket_received.connect(func(ticket: String, _addresses: Array):
+	players.ticket_received.connect(func(ticket: String, _addresses: Array, _minimum: String):
 		_client.connect_to_server([DEAD_URL, SERVER_URL], ticket))
 	players.request_ticket(PLAYERS_URL, "tests")
 

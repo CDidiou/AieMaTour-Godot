@@ -373,7 +373,8 @@ func _on_servers_received(list: Array) -> void:
 			else "Aucun serveur de jeu disponible"
 
 
-func _on_ticket_received(ticket: String, addresses: Array) -> void:
+func _on_ticket_received(ticket: String, addresses: Array, min_server_version: String) -> void:
+	api_client.min_server_version = min_server_version
 	# Un compte n'a pas besoin de code d'accès.
 	api_client.access_code = code_input.text.strip_edges() if _screen == "invite" else ""
 	api_client.connect_to_server(addresses, ticket)

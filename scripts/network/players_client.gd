@@ -3,12 +3,13 @@ extends Node
 # API : contrat/api.yaml du dépôt AieMaTour-Players.
 
 signal servers_received(servers: Array) # {instance_id, nom, adresses, code_invite_requis…}
-signal ticket_received(ticket: String, addresses: Array)
+signal ticket_received(ticket: String, addresses: Array, min_server_version: String)
 signal logged_in(session: String, pseudo: String)
 signal session_refused() # la session présentée ne vaut plus rien
 signal statistics_received(statistics: Dictionary) # duels du compte
 signal failed(message: String)
 
+const ApiClient := preload("res://scripts/network/api_client.gd")
 const DEFAULT_PORT := 8780
 const TIMEOUT := 8.0 # secondes
 
@@ -100,11 +101,19 @@ func request_ticket(base_url: String, instance_id: String) -> void:
 			JSON.stringify({"instance_id": instance_id}))
 
 
+# Le serveur de joueurs refuse un client trop ancien.
+func _headers_for_request() -> PackedStringArray:
+	var headers := PackedStringArray(["X-AieMaTour-Version: " + ApiClient.client_version()])
+	if session != "":
+		headers.append("Authorization: Bearer " + session)
+	return headers
+
+
 # Statistiques du compte ; un échec est sans conséquence : rien n'est affiché.
 func request_statistics(base_url: String) -> void:
 	_profile.cancel_request()
 	if session != "":
-		_profile.request(base_url + "/v1/moi", PackedStringArray(["Authorization: Bearer " + session]))
+		_profile.request(base_url + "/v1/moi", _headers_for_request())
 
 
 # Abandonne les demandes en cours : aucun signal ne suivra.
@@ -131,11 +140,9 @@ func _request(what: String, url: String, method: HTTPClient.Method, body := "") 
 	_asked = ""
 	_http.cancel_request()
 	_asked = what
-	var headers := PackedStringArray()
+	var headers := _headers_for_request()
 	if body != "":
 		headers.append("Content-Type: application/json")
-	if session != "":
-		headers.append("Authorization: Bearer " + session)
 	if _http.request(url, headers, method, body) != OK:
 		_asked = ""
 		# Différé : l'appelant a fini de se préparer quand l'échec lui parvient.
@@ -161,7 +168,7 @@ func _on_completed(result: int, status: int, _headers: PackedStringArray, body: 
 	elif asked == "serveurs" and data.get("serveurs") is Array:
 		servers_received.emit(data["serveurs"].filter(_is_server))
 	elif asked == "ticket" and data.get("ticket") is String and _are_addresses(data.get("adresses")):
-		ticket_received.emit(data["ticket"], data["adresses"])
+		ticket_received.emit(data["ticket"], data["adresses"], str(data.get("version_min_serveur", "")))
 	elif asked == "session" and _is_session(data):
 		logged_in.emit(data["session"], data["profil"]["pseudo"])
 	else:

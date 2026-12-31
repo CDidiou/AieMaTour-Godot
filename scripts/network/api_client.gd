@@ -34,6 +34,7 @@ var socket := WebSocketPeer.new()
 var access_code := "" # demandé aux invités venant d'Internet ; vide sinon
 var contract_warning := ""
 var server_version := "" # annoncée par « welcome »
+var min_server_version := "" # imposée par le serveur de joueurs ; vide : aucune
 var expect_traffic := false # vrai pendant une partie : ping et détection du silence
 
 var _url := ""
@@ -57,6 +58,24 @@ var _last_seq := 0
 # La version se règle à un seul endroit : project.godot, application/config/version.
 static func client_version() -> String:
 	return "godot-" + str(ProjectSettings.get_setting("application/config/version", "inconnue"))
+
+
+# Seuls les trois nombres « majeure.mineure.correctif » comptent. Une version
+# illisible est tenue pour trop ancienne.
+static func is_older(version: String, minimum: String) -> bool:
+	if minimum == "":
+		return false
+	var pattern := RegEx.create_from_string("^([0-9]{1,4})\\.([0-9]{1,4})\\.([0-9]{1,4})")
+	var found := pattern.search(version)
+	if found == null:
+		return true
+	var required := minimum.split(".")
+	for i in 3:
+		var have := found.get_string(i + 1).to_int()
+		var need := required[i].to_int() if i < required.size() else 0
+		if have != need:
+			return have < need
+	return false
 
 
 # Essaie les adresses dans l'ordre ; le ticket vient du serveur de joueurs.
@@ -272,6 +291,11 @@ func _handle_welcome(payload: Dictionary) -> void:
 		return
 
 	server_version = str(payload.get("version_serveur", "inconnue"))
+	# Avant « connexion » : le ticket n'est pas consommé.
+	if is_older(server_version, min_server_version):
+		_fail("Ce serveur de jeu doit être mis à jour (version %s, %s au moins)"
+				% [server_version, min_server_version])
+		return
 
 	# Champ facultatif : un serveur plus ancien ne l'annonce pas, on ne peut alors rien comparer.
 	var server_contract = payload.get("version_contrat")

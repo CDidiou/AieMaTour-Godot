@@ -18,6 +18,7 @@ func _initialize() -> void:
 
 func _run() -> void:
 	_check_safe_addresses()
+	_check_versions()
 	var lobby = await _open()
 	_check(lobby._screen == "accueil" and lobby.guest_button.visible, "premier écran absent")
 
@@ -51,6 +52,17 @@ func _run() -> void:
 	await _wait("connexion au serveur de jeu", func(): return lobby.choice.visible)
 	_check(lobby.get_meta("pseudo", "") == "Alice", "pseudo différent de celui du compte")
 	await _wait("statistiques au choix du mode", func(): return lobby.choice._statistics.visible)
+	await _close(lobby)
+
+	# Un serveur de jeu plus ancien que le minimum n'est pas utilisé.
+	lobby = await _open()
+	lobby.players.ticket_received.disconnect(lobby._on_ticket_received)
+	lobby.players.ticket_received.connect(func(ticket: String, addresses: Array, minimum: String):
+		_check(minimum != "", "minimum du serveur de jeu absent du ticket")
+		lobby._on_ticket_received(ticket, addresses, "99.0.0"))
+	lobby.play_button.pressed.emit()
+	await _wait("serveur de jeu trop ancien", func(): return "doit être mis à jour" in lobby.statut.text)
+	_check(not lobby.choice.visible and lobby.menu.visible, "serveur trop ancien utilisé")
 	await _close(lobby)
 
 	lobby = await _open()
@@ -97,6 +109,14 @@ func _check_safe_addresses() -> void:
 	for url in ["http://joueurs.example.org", "http://8.8.8.8:8780", "http://10.example.org",
 			"http://172.32.0.1", "http://192.168.1.2@example.org", "http://134744072", ""]:
 		_check(not PlayersClient.is_safe_for_account(url), "acceptée à tort : " + url)
+
+
+func _check_versions() -> void:
+	const ApiClient := preload("res://scripts/network/api_client.gd")
+	for pair in [["7.1.0", "7.1.0"], ["7.10.0", "7.2.0"], ["8.0.0", "7.9.9"], ["7.1.0b0", "7.1.0"], ["0.1.0", ""]]:
+		_check(not ApiClient.is_older(pair[0], pair[1]), "jugée trop ancienne : " + pair[0])
+	for pair in [["7.0.9", "7.1.0"], ["7.0.0b0", "7.1.0"], ["inconnue", "7.1.0"], ["", "7.1.0"]]:
+		_check(ApiClient.is_older(pair[0], pair[1]), "jugée assez récente : " + pair[0])
 
 
 func _wait(what: String, condition: Callable) -> void:

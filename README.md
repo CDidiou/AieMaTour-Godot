@@ -53,7 +53,7 @@ Dans la liste des salons d'un duel, « Regarder » permet de suivre la partie de
 Le processus suit cet ordre :
 
 1. `POST /v1/tickets` auprès du serveur de joueurs : ticket et adresses.
-2. `hello` puis `welcome` : compatibilité des versions.
+2. `hello` puis `welcome` : compatibilité des versions ; un serveur de jeu plus ancien que le minimum donné avec le ticket n'est pas utilisé. Le serveur de joueurs refuse de même un client trop ancien (`application/config/version` de `project.godot`).
 3. `connexion` : présentation du ticket (et du code), ou du jeton de reprise.
 4. `connecte` : pseudo et jeton de reprise.
 
