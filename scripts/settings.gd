@@ -1,5 +1,6 @@
 extends Control
-# Réglages : thème et difficulté du solo, enregistrés dans les préférences.
+# Réglages : difficulté du solo, enregistrée dans les préférences. Le thème se
+# choisit sur l'écran solo ou duel, pour chaque serveur de jeu.
 
 signal closed()
 
@@ -7,10 +8,8 @@ const ThemeStore := preload("res://scripts/theme_store.gd")
 const Lobby := preload("res://scripts/lobby.gd")
 
 var _title: Label
-var _themes: OptionButton
 var _difficulty: OptionButton
 var _message: Label
-var _names := PackedStringArray()
 
 
 func _ready() -> void:
@@ -37,17 +36,6 @@ func _ready() -> void:
 	_title = _label("Réglages", 36)
 	column.add_child(_title)
 
-	column.add_child(_label("Thème", 20))
-	_themes = _option()
-	_names = ThemeStore.available()
-	for theme_name in _names:
-		_themes.add_item(ThemeStore.label(theme_name))
-	_themes.select(maxi(_names.find(ThemeStore.current_name()), 0))
-	_themes.disabled = _names.size() <= 1
-	column.add_child(_themes)
-	if _themes.disabled:
-		column.add_child(_label("Un seul thème est installé.", 16))
-
 	column.add_child(_label("Difficulté du solo", 20))
 	_difficulty = _option()
 	for text in Lobby.DIFFICULTY_LABELS:
@@ -71,21 +59,12 @@ func _ready() -> void:
 
 
 func _save() -> void:
-	var theme_name := _names[_themes.selected] if _themes.selected >= 0 else ThemeStore.current_name()
-	var error := ThemeStore.select(theme_name)
-	if error != "":
-		_message.text = "Thème refusé : " + error
-		return
 	var prefs := ConfigFile.new()
 	prefs.load(ThemeStore.PREFS_PATH)
-	prefs.set_value("affichage", "theme", theme_name)
 	prefs.set_value("connexion", "difficulte", _difficulty.selected)
 	if prefs.save(ThemeStore.PREFS_PATH) != OK:
 		_message.text = "Enregistrement impossible"
 		return
-	ThemeStore.load_error = ""
-	ThemeStore.apply(get_window())
-	ThemeStore.apply_title(_title)
 	_message.text = "Préférences enregistrées"
 
 

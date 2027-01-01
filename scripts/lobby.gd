@@ -13,6 +13,7 @@ const PlayersClient := preload("res://scripts/network/players_client.gd")
 const ThemeStore := preload("res://scripts/theme_store.gd")
 const Settings := preload("res://scripts/settings.gd")
 const Catalog := preload("res://scripts/catalog.gd")
+const ThemeSync := preload("res://scripts/network/theme_sync.gd")
 const PREFS_PATH := "user://client.cfg"
 const DIFFICULTIES := ["decouverte", "facile", "normal", "difficile", "expert"]
 const DIFFICULTY_LABELS := ["Découverte", "Facile", "Normal", "Difficile", "Expert"]
@@ -31,6 +32,9 @@ var room: DuelRoom
 var choice: ModeChoice
 var servers: ServerList
 var players: PlayersClient
+var theme_sync: ThemeSync
+var _instance_id := "" # serveur de jeu choisi : le thème est retenu pour lui
+var _theme_changed := false # le terrain est à reconstruire, hors partie
 var _players_url := "" # serveur de joueurs dont vient la liste affichée
 var _wants_to_play := false # « Jouer » touché : le ticket suit la liste
 var code_input: LineEdit
@@ -144,6 +148,14 @@ func _ready() -> void:
 	players.password_changed.connect(_on_password_changed)
 	players.email_changed.connect(_on_email_changed)
 
+	theme_sync = ThemeSync.new()
+	add_child(theme_sync)
+	theme_sync.listed.connect(_on_themes_listed)
+	theme_sync.applied.connect(_on_theme_applied)
+	theme_sync.failed.connect(func(message: String): choice.set_theme_state(true, message, true))
+	choice.theme_selected.connect(_on_theme_selected)
+	choice.theme_retry_requested.connect(_start_themes)
+
 	servers = ServerList.new()
 	menu.add_child(servers)
 	menu.move_child(servers, $MenuPrincipal/CentreFormulaire.get_index() + 1)
@@ -241,21 +253,83 @@ func _open_page(page: Control) -> void:
 	add_child(_page)
 
 
-# Les réglages ont pu changer le thème et la difficulté.
+# Les réglages ont pu changer la difficulté.
 func _close_page() -> void:
 	if _page == null:
 		return
-	var changed := _page is Settings
 	_page.queue_free()
 	_page = null
-	if not changed:
-		return
+	_load_difficulty()
+
+
+# Dès que le serveur de jeu est choisi : sa liste de thèmes, puis celui retenu.
+func _start_themes() -> void:
+	var wanted := _theme_preference()
+	ThemeStore.select_classic() # jamais le thème d'un autre serveur
+	_refresh_theme()
+	choice.show_themes([[ThemeStore.DEFAULT_NAME, "Classique"]], ThemeStore.DEFAULT_NAME)
+	choice.set_theme_state(true,
+			"" if wanted in ["", ThemeStore.DEFAULT_NAME] else "Chargement du thème…")
+	theme_sync.start(_players_url, _instance_id, players.session)
+
+
+func _theme_preference() -> String:
+	var prefs := ConfigFile.new()
+	prefs.load(PREFS_PATH)
+	return str(prefs.get_value("themes", _instance_id, ""))
+
+
+func _on_themes_listed(list: Array, default_id: String) -> void:
+	var wanted := _theme_preference()
+	if wanted == "":
+		wanted = default_id if default_id != "" else ThemeStore.DEFAULT_NAME
+	var entries := [[ThemeStore.DEFAULT_NAME, "Classique"]]
+	for entry in list:
+		entries.append([entry["id"], entry["nom"]])
+	if not entries.any(func(e): return e[0] == wanted): # retiré, ou liste inaccessible
+		entries.append([wanted, wanted])
+	choice.show_themes(entries, wanted)
+	_load_theme(wanted)
+
+
+func _on_theme_selected(theme_id: String) -> void:
+	var prefs := ConfigFile.new()
+	prefs.load(PREFS_PATH)
+	prefs.set_value("themes", _instance_id, theme_id)
+	prefs.save(PREFS_PATH)
+	_load_theme(theme_id)
+
+
+func _load_theme(theme_id: String) -> void:
+	choice.set_theme_state(true,
+			"" if theme_id == ThemeStore.DEFAULT_NAME else "Chargement du thème…")
+	theme_sync.apply(theme_id)
+
+
+func _on_theme_applied(_theme_id: String) -> void:
+	_refresh_theme()
+	choice.set_theme_state(false)
+
+
+# Couleurs, polices et images sont lues à la construction des écrans. Une partie
+# affichée garde les siennes jusqu'au retour au choix.
+func _refresh_theme() -> void:
 	ThemeStore.apply(get_window())
-	ThemeStore.apply_title($MenuPrincipal/Titre)
+	for title in [$MenuPrincipal/Titre, choice.title, room._title]:
+		ThemeStore.apply_title(title)
+	_theme_changed = true
+	_rebuild_game()
+
+
+func _rebuild_game() -> void:
+	if not _theme_changed or game.visible:
+		return
+	_theme_changed = false
+	var index := game.get_index()
 	remove_child(game)
 	game.queue_free()
-	_create_game() # ses couleurs et images sont lues à la création
-	_load_difficulty()
+	_create_game()
+	move_child(game, index)
 
 
 func _request_list() -> void:
@@ -601,6 +675,8 @@ func _on_ticket_received(ticket: String, addresses: Array, min_server_version: S
 	api_client.min_server_version = min_server_version
 	# Un compte n'a pas besoin de code d'accès.
 	api_client.access_code = code_input.text.strip_edges() if _screen == "invite" else ""
+	_instance_id = servers.selected_id
+	_start_themes()
 	api_client.connect_to_server(addresses, ticket)
 
 
@@ -628,6 +704,7 @@ func _on_bouton_retour_pressed() -> void:
 
 # Quitte le serveur de jeu et revient au menu.
 func _leave_to_main() -> void:
+	theme_sync.cancel()
 	api_client.disconnect_from_server()
 	_mode = ""
 	_starting = false
@@ -684,6 +761,7 @@ func _back_to_choice(message := "") -> void:
 	choice.set_busy(false)
 	choice.show_message(message)
 	_show_only(choice)
+	_rebuild_game()
 	_refresh_statistics()
 	DisplayServer.screen_set_keep_on(false)
 
@@ -920,6 +998,7 @@ func _on_connection_failed(message: String) -> void:
 
 
 func _back_to_form(message: String) -> void:
+	theme_sync.cancel()
 	_mode = ""
 	_starting = false
 	_partie_id = ""

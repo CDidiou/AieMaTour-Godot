@@ -1,6 +1,9 @@
 extends RefCounted
-# Thèmes embarqués : resources/themes/<nom>.json. Les chemins d'un thème sont
-# relatifs à resources/. Une valeur absente ou fautive laisse le repli du code.
+# Thème affiché : le classique, embarqué (resources/themes/classic.json, chemins
+# relatifs à resources/), ou un thème téléchargé, chargé depuis le cache d'après
+# son manifeste. L'affichage ne sait pas d'où viennent les ressources. Une
+# ressource absente d'un thème téléchargé est prise dans le classique ; une valeur
+# absente ou fautive laisse le repli du code.
 
 const ROOT := "res://resources/"
 const THEMES_DIR := "res://resources/themes/"
@@ -8,10 +11,12 @@ const DEFAULT_NAME := "classic"
 const PREFS_PATH := "user://client.cfg"
 const REQUIRED_IMAGES := ["golem", "ninja", "archer", "dragon", "pirate", "mage"]
 
-static var _data := {}
+static var _data := {} # thème affiché : couleurs et mise en page
+static var _classic := {}
+static var _downloaded := {} # « images.golem » -> Resource ; vide : classique
 static var _name := ""
 static var _loaded := false
-static var load_error := "" # motif du dernier échec au démarrage, à montrer à l'écran
+static var load_error := "" # le classique lui-même est fautif : à montrer à l'écran
 
 
 static func current_name() -> String:
@@ -19,32 +24,62 @@ static func current_name() -> String:
 	return _name
 
 
-static func available() -> PackedStringArray:
-	var names := PackedStringArray()
-	for file in ResourceLoader.list_directory(THEMES_DIR):
-		if file.ends_with(".json"):
-			names.append(file.get_basename())
-	names.sort()
-	return names
+static func select_classic() -> void:
+	_ensure()
+	_data = _classic
+	_downloaded = {}
+	_name = DEFAULT_NAME
 
 
-static func label(theme_name: String) -> String:
-	var data := _read(theme_name)
-	var nom = data.get("nom")
-	return str(nom.get("valeur", theme_name)) if nom is Dictionary else theme_name
-
-
-# Charge le thème ; en cas d'échec, rend le motif et garde le thème en place.
-static func select(theme_name: String) -> String:
-	var data := _read(theme_name)
-	var error := _check(data)
-	if error != "":
-		push_warning("Thème %s refusé : %s" % [theme_name, error])
-		return error
+# Construit toutes les ressources d'un manifeste puis seulement les adopte : au
+# moindre échec, rend le motif et garde le thème en place. « read » rend les octets
+# vérifiés d'une entrée du manifeste.
+static func select_downloaded(manifest: Dictionary, read: Callable) -> String:
+	_ensure()
+	var data: Variant = manifest.get("donnees")
+	var entries: Variant = manifest.get("ressources")
+	if not data is Dictionary or not entries is Array:
+		return "manifeste incomplet"
+	var built := {}
+	for entry in entries:
+		if not entry is Dictionary:
+			return "manifeste incomplet"
+		var key := str(entry.get("id"))
+		var bytes: PackedByteArray = read.call(entry)
+		if bytes.is_empty():
+			return "fichier absent ou altéré : " + key
+		var resource := _build(key.get_slice(".", 0), str(entry.get("format")), bytes)
+		if resource == null:
+			return "fichier illisible : " + key
+		built[key] = resource
+	for key in REQUIRED_IMAGES:
+		if not built.has("images." + key):
+			return "image de personnage absente : " + key
 	_data = data
-	_name = theme_name
-	_loaded = true
+	_downloaded = built
+	_name = str(manifest.get("theme_id"))
 	return ""
+
+
+# Seuls des formats de données connus sont lus : jamais de scène ni de script.
+static func _build(category: String, format: String, bytes: PackedByteArray) -> Resource:
+	match [category, format]:
+		["images", "png"], ["images", "webp"]:
+			var image := Image.new()
+			var error := image.load_png_from_buffer(bytes) if format == "png" \
+					else image.load_webp_from_buffer(bytes)
+			if error != OK or image.get_width() > 2048 or image.get_height() > 2048:
+				return null
+			return ImageTexture.create_from_image(image)
+		["polices", "ttf"]:
+			var file := FontFile.new()
+			file.data = bytes
+			return file
+		["sons", "wav"]:
+			return AudioStreamWAV.load_from_buffer(bytes)
+		["sons", "ogg"]:
+			return AudioStreamOggVorbis.load_from_buffer(bytes)
+	return null
 
 
 static func color(path: String, fallback: Color) -> Color:
@@ -94,16 +129,14 @@ static func _ensure() -> void:
 	if _loaded:
 		return
 	_loaded = true
-	var prefs := ConfigFile.new()
-	prefs.load(PREFS_PATH)
-	var wanted := str(prefs.get_value("affichage", "theme", DEFAULT_NAME))
-	var error := select(wanted)
+	var data := _read(DEFAULT_NAME)
+	var error := _check(data)
 	if error != "":
-		load_error = "Thème « %s » non chargé : %s" % [wanted, error]
-		if wanted != DEFAULT_NAME:
-			error = select(DEFAULT_NAME)
-			if error != "":
-				load_error += "\nThème « %s » non chargé : %s" % [DEFAULT_NAME, error]
+		load_error = "Thème « %s » non chargé : %s" % [DEFAULT_NAME, error]
+		data = {}
+	_classic = data
+	_data = data
+	_name = DEFAULT_NAME
 
 
 static func _value(path: String):
@@ -117,7 +150,12 @@ static func _value(path: String):
 
 
 static func _resource(category: String, key: String) -> Resource:
-	var relative = _value(category + "." + key)
+	_ensure()
+	var downloaded: Resource = _downloaded.get(category + "." + key)
+	if downloaded != null:
+		return downloaded
+	var files: Variant = _classic.get(category, {})
+	var relative: Variant = files.get(key) if files is Dictionary else null
 	if not (relative is String and _safe(relative)) or not ResourceLoader.exists(ROOT + relative):
 		return null
 	return load(ROOT + relative)

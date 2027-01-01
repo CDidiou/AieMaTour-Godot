@@ -1,7 +1,8 @@
 # Tailles et transparence des personnages --- Thème médiéval
 
-Ce document décrit les six images de personnages fournies avec le thème
-médiéval v1.2.
+Ce document décrit les six images d'origine du thème médiéval v1.2. Elles ne
+sont plus dans ce dépôt : la version publiée (WebP, 256 px) est dans
+`themes/medieval/` du dépôt `AieMaTour-Players`.
 
 ## Dimensions des fichiers
 
