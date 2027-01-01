@@ -194,6 +194,19 @@ def tester(args: argparse.Namespace, temporaire: Path) -> None:
         env_joueurs,
     )
 
+    # Les références du Mode amusant, sauf une : le personnage garde l'image du thème.
+    famille = temporaire / "portraits_de_test"
+    famille.mkdir()
+    for image in (joueurs / "portraits" / "references").glob("portrait_*.png"):
+        if image.stem != "portrait_mage":
+            shutil.copy(image, famille)
+    lancer(
+        "Publication des portraits",
+        [*players, "portraits", "publier", "tests", str(famille)],
+        temporaire,
+        env_joueurs,
+    )
+
     with en_fond("joueurs", players, 8780, temporaire, env_joueurs):
         fixture = [python_serveur, str(INTEGRATION / "server_fixture.py")]
         with en_fond("serveur-rapide", fixture, 8767, temporaire, env):
@@ -208,7 +221,7 @@ def tester(args: argparse.Namespace, temporaire: Path) -> None:
         normal = [python_serveur, "-m", "aiematour.server", "--config",
                   str(INTEGRATION / "serveur_test.yaml")]
         # Un serveur neuf pour chaque parcours.
-        for nom in ("connexion_unique", "spectateur", "compte", "themes"):
+        for nom in ("connexion_unique", "spectateur", "compte", "themes", "amusant"):
             with en_fond(f"serveur-{nom}", normal, 8765, temporaire, env):
                 jeu(nom, f"res://tests/integration/{nom}.gd")
 

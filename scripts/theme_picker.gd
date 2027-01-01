@@ -4,6 +4,7 @@ extends VBoxContainer
 
 signal theme_selected(theme_id: String)
 signal retry_requested()
+signal fun_toggled(enabled: bool)
 signal state_changed()
 
 const ThemePreview := preload("res://scripts/theme_preview.gd")
@@ -12,11 +13,17 @@ var themes: OptionButton
 var message: Label
 var retry: Button
 var preview: ThemePreview
-var pending := false # le thème choisi n'est pas prêt : pas de partie
+var fun: CheckBox # Mode amusant, grisé si le serveur de jeu ne le propose pas
+var fun_message: Label
+var pending := false # le thème ou les portraits ne sont pas prêts : pas de partie
 var locked := false: # le joueur s'est déclaré prêt
 	set(value):
 		locked = value
-		themes.disabled = value
+		_enable() # sans signal : le salon verrouille en réponse à « state_changed »
+
+var _theme_pending := false
+var _fun_pending := false
+var _fun_available := false
 
 
 func _init() -> void:
@@ -28,6 +35,17 @@ func _init() -> void:
 	themes.alignment = HORIZONTAL_ALIGNMENT_CENTER
 	themes.item_selected.connect(func(index: int): theme_selected.emit(themes.get_item_metadata(index)))
 	add_child(themes)
+	fun = CheckBox.new()
+	fun.text = "Mode amusant"
+	fun.disabled = true
+	fun.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	fun.custom_minimum_size = Vector2(0, 48)
+	fun.add_theme_font_size_override("font_size", 22)
+	fun.toggled.connect(func(enabled: bool): fun_toggled.emit(enabled))
+	add_child(fun)
+	fun_message = _label("", 16)
+	fun_message.hide()
+	add_child(fun_message)
 	preview = ThemePreview.new()
 	add_child(preview)
 	message = _label("", 16)
@@ -59,13 +77,33 @@ func select(theme_id: String) -> void:
 
 # Pendant un chargement ou après un échec, l'aperçu montrerait un autre thème.
 func set_state(is_pending: bool, text := "", can_retry := false) -> void:
-	pending = is_pending
+	_theme_pending = is_pending
 	message.text = text
 	message.visible = text != ""
 	retry.visible = can_retry
-	preview.visible = not is_pending
+	_update()
+
+
+func set_fun(available: bool, checked: bool, is_pending := false, text := "") -> void:
+	_fun_available = available
+	_fun_pending = is_pending
+	fun.set_pressed_no_signal(checked)
+	fun_message.text = text
+	fun_message.visible = text != ""
+	_update()
+
+
+func _update() -> void:
+	pending = _theme_pending or _fun_pending
+	_enable()
+	preview.visible = not pending
 	preview.queue_redraw()
 	state_changed.emit()
+
+
+func _enable() -> void:
+	themes.disabled = locked
+	fun.disabled = locked or not _fun_available
 
 
 func _label(text: String, font_size: int) -> Label:

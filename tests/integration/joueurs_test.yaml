@@ -14,3 +14,4 @@ serveurs:
   - instance_id: tests
     nom: Serveur de test
     adresses: [ws://127.0.0.1:8765]
+    mode_amusant: true

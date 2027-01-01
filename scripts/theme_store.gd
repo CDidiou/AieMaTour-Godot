@@ -15,6 +15,7 @@ static var _data := {} # thème affiché : couleurs et mise en page
 static var _classic := {}
 static var _downloaded := {} # « images.golem » -> Resource ; vide : classique
 static var _name := ""
+static var _portraits := {} # Mode amusant : « golem » -> texture, par-dessus le thème
 static var _loaded := false
 static var load_error := "" # le classique lui-même est fautif : à montrer à l'écran
 
@@ -94,8 +95,15 @@ static func number(path: String, fallback: int) -> int:
 	return int(value) if value is float or value is int else fallback
 
 
+# Les portraits du Mode amusant remplacent les personnages partout, quel que soit le
+# thème ; un personnage sans portrait garde l'image du thème.
+static func set_portraits(images: Dictionary) -> void:
+	_portraits = images
+
+
 static func texture(key: String) -> Texture2D:
-	return _resource("images", key) as Texture2D
+	var portrait: Texture2D = _portraits.get(key)
+	return portrait if portrait != null else _resource("images", key) as Texture2D
 
 
 static func font(key: String) -> Font:

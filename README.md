@@ -50,6 +50,8 @@ Le code d'accès n'est nécessaire qu'aux invités qui jouent par Internet. Sur 
 
 Le thème `classic` est embarqué. Les autres sont publiés par le serveur de joueurs : ils se choisissent sur l'écran Solo / Duel ou dans le salon (avant « Prêt »), avec un aperçu, sont téléchargés, vérifiés puis conservés dans `user://themes/`.
 
+**Mode amusant** : si le serveur de jeu le propose, des portraits des joueurs remplacent les personnages. Ils sont gardés dans `user://portraits/` et effacés dès qu'ils ne sont plus publiés.
+
 Dans la liste des salons d'un duel, « Regarder » permet de suivre la partie des autres, sans y jouer.
 
 Le processus suit cet ordre :

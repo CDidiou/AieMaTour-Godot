@@ -14,6 +14,7 @@ const ThemeStore := preload("res://scripts/theme_store.gd")
 const Settings := preload("res://scripts/settings.gd")
 const Catalog := preload("res://scripts/catalog.gd")
 const ThemeSync := preload("res://scripts/network/theme_sync.gd")
+const PortraitSync := preload("res://scripts/network/portrait_sync.gd")
 const PREFS_PATH := "user://client.cfg"
 const DIFFICULTIES := ["decouverte", "facile", "normal", "difficile", "expert"]
 const DIFFICULTY_LABELS := ["Découverte", "Facile", "Normal", "Difficile", "Expert"]
@@ -33,6 +34,8 @@ var choice: ModeChoice
 var servers: ServerList
 var players: PlayersClient
 var theme_sync: ThemeSync
+var portrait_sync: PortraitSync
+var _fun_available := false # le serveur de jeu propose le Mode amusant
 var _instance_id := "" # serveur de jeu choisi : le thème est retenu pour lui
 var _theme_changed := false # le terrain est à reconstruire, hors partie
 var _spectators := 0 # à redire à un terrain reconstruit
@@ -157,6 +160,10 @@ func _ready() -> void:
 	for picker in [choice.picker, room.picker]:
 		picker.theme_selected.connect(_on_theme_selected)
 		picker.retry_requested.connect(_start_themes)
+		picker.fun_toggled.connect(_on_fun_toggled)
+	portrait_sync = PortraitSync.new()
+	add_child(portrait_sync)
+	portrait_sync.loaded.connect(_on_portraits_loaded)
 
 	servers = ServerList.new()
 	menu.add_child(servers)
@@ -324,6 +331,49 @@ func _load_theme(theme_id: String) -> void:
 func _on_theme_applied(_theme_id: String) -> void:
 	_refresh_theme()
 	_set_theme_state(false)
+
+
+# Dès que le serveur de jeu est choisi : propose-t-il le Mode amusant ?
+func _start_portraits() -> void:
+	ThemeStore.set_portraits({}) # jamais les portraits d'un autre serveur
+	_fun_available = false
+	var wanted := _fun_preference()
+	_set_fun(false, wanted, wanted)
+	portrait_sync.begin(_players_url, _instance_id, players.session, wanted)
+
+
+func _fun_preference() -> bool:
+	var prefs := ConfigFile.new()
+	prefs.load(PREFS_PATH)
+	return prefs.get_value("amusant", _instance_id, false) == true
+
+
+func _on_fun_toggled(enabled: bool) -> void:
+	var prefs := ConfigFile.new()
+	prefs.load(PREFS_PATH)
+	prefs.set_value("amusant", _instance_id, enabled)
+	prefs.save(PREFS_PATH)
+	if enabled:
+		_set_fun(_fun_available, true, true)
+		portrait_sync.download()
+		return
+	portrait_sync.cancel()
+	ThemeStore.set_portraits({})
+	_refresh_theme()
+	_set_fun(_fun_available, false)
+
+
+func _on_portraits_loaded(available: bool, images: Dictionary, message: String) -> void:
+	_fun_available = available
+	var enabled := available and _fun_preference()
+	ThemeStore.set_portraits(images if enabled else {})
+	_refresh_theme()
+	_set_fun(available, enabled, false, message if enabled else "")
+
+
+func _set_fun(available: bool, checked: bool, pending := false, message := "") -> void:
+	for picker in [choice.picker, room.picker]:
+		picker.set_fun(available, checked, pending, message)
 
 
 # Couleurs, polices et images sont lues à la construction des écrans. Une partie
@@ -693,6 +743,7 @@ func _on_ticket_received(ticket: String, addresses: Array, min_server_version: S
 	api_client.access_code = code_input.text.strip_edges() if _screen == "invite" else ""
 	_instance_id = servers.selected_id
 	_start_themes()
+	_start_portraits()
 	api_client.connect_to_server(addresses, ticket)
 
 
@@ -721,6 +772,7 @@ func _on_bouton_retour_pressed() -> void:
 # Quitte le serveur de jeu et revient au menu.
 func _leave_to_main() -> void:
 	theme_sync.cancel()
+	portrait_sync.cancel()
 	api_client.disconnect_from_server()
 	_mode = ""
 	_starting = false
@@ -1016,6 +1068,7 @@ func _on_connection_failed(message: String) -> void:
 
 func _back_to_form(message: String) -> void:
 	theme_sync.cancel()
+	portrait_sync.cancel()
 	_mode = ""
 	_starting = false
 	_partie_id = ""
