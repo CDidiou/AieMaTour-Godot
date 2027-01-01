@@ -113,6 +113,9 @@ func _register_and_manage() -> void:
 	_check("diffèrent" in lobby.statut.text, "confirmation non vérifiée")
 	lobby.confirm_input.text = PASSWORD
 	lobby.play_button.pressed.emit()
+	_check("naissance" in lobby.statut.text, "date de naissance non exigée")
+	lobby.birth_input.text = "04/05/1990"
+	lobby.play_button.pressed.emit()
 	await _wait("code refusé", func(): return "invitation incorrect" in lobby.statut.text)
 	lobby.invitation_input.text = INVITATION
 	lobby.play_button.pressed.emit()

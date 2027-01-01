@@ -24,6 +24,12 @@ func begin(base_url: String, instance_id: String, session: String, wanted: bool)
 	_composition = []
 	_available = false
 	var generation := _generation
+	if session == "": # des visages : jamais pour un invité, même depuis le cache
+		forget_all()
+		await get_tree().process_frame
+		if generation == _generation:
+			loaded.emit(false, {}, "")
+		return
 	var data := {}
 	if _is_id(instance_id, "^[a-z0-9-]{3,32}$"):
 		var response := await _fetch("/v1/instances/%s/portraits" % instance_id, LIST_MAX)
@@ -44,6 +50,19 @@ func begin(base_url: String, instance_id: String, session: String, wanted: bool)
 		download()
 	else:
 		loaded.emit(_available, {}, "")
+
+
+# Efface de l'appareil les portraits de tous les serveurs de jeu.
+static func forget_all() -> void:
+	var directory := DirAccess.open(DIRECTORY)
+	if directory == null:
+		return
+	for folder in directory.get_directories():
+		var inner := DirAccess.open(DIRECTORY + folder)
+		if inner != null:
+			for file_name in inner.get_files():
+				inner.remove(file_name)
+		directory.remove(folder)
 
 
 # Les fichiers manquants, puis les textures.

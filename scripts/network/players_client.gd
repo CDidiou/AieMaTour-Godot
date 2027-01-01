@@ -59,6 +59,26 @@ static func normalize(text: String) -> String:
 	return "http://" + url
 
 
+# « 4/5/1990 » ou « 04051990 » devient « 1990-05-04 » ; vide si la date n'existe pas.
+static func parse_birthdate(text: String) -> String:
+	var clean := text.strip_edges().replace("-", "/").replace(".", "/").replace(" ", "/")
+	if clean.length() == 8 and clean.is_valid_int():
+		clean = clean.substr(0, 2) + "/" + clean.substr(2, 2) + "/" + clean.substr(4)
+	var parts := clean.split("/")
+	if parts.size() != 3 or parts[2].length() != 4 \
+			or not Array(parts).all(func(p): return p.is_valid_int()):
+		return ""
+	var day := parts[0].to_int()
+	var month := parts[1].to_int()
+	var year := parts[2].to_int()
+	var leap := year % 4 == 0 and (year % 100 != 0 or year % 400 == 0)
+	var days := [31, 29 if leap else 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]
+	if year < 1900 or month < 1 or month > 12 or day < 1 or day > days[month - 1]:
+		return ""
+	var result := "%04d-%02d-%02d" % [year, month, day]
+	return "" if result > Time.get_date_string_from_system() else result
+
+
 # Mot de passe et session ne passent en clair que sur le réseau local.
 static func is_safe_for_account(url: String) -> bool:
 	if url.begins_with("https://"):
@@ -92,11 +112,12 @@ func login(base_url: String, identifiant: String, password: String) -> void:
 
 # Inscription : la réponse ouvre une session, comme « login ».
 func register(base_url: String, identifiant: String, pseudo: String, password: String,
-		code: String, email: String) -> void:
+		code: String, email: String, birthdate: String) -> void:
 	session = ""
 	_request("session", base_url + "/v1/comptes", HTTPClient.METHOD_POST, JSON.stringify({
 		"identifiant": identifiant, "pseudo": pseudo, "mot_de_passe": password,
-		"code": code, "email": null if email == "" else email}))
+		"code": code, "email": null if email == "" else email,
+		"date_naissance": birthdate}))
 
 
 func change_password(base_url: String, old_password: String, new_password: String) -> void:

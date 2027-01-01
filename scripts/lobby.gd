@@ -15,6 +15,7 @@ const Settings := preload("res://scripts/settings.gd")
 const Catalog := preload("res://scripts/catalog.gd")
 const ThemeSync := preload("res://scripts/network/theme_sync.gd")
 const PortraitSync := preload("res://scripts/network/portrait_sync.gd")
+const SelfieScreen := preload("res://scripts/selfie_screen.gd")
 const PREFS_PATH := "user://client.cfg"
 const DIFFICULTIES := ["decouverte", "facile", "normal", "difficile", "expert"]
 const DIFFICULTY_LABELS := ["Découverte", "Facile", "Normal", "Difficile", "Expert"]
@@ -49,9 +50,11 @@ var confirm_input: LineEdit
 var pseudo_input: LineEdit
 var email_input: LineEdit
 var invitation_input: LineEdit
+var birth_input: LineEdit
 var register_button: Button # identification : vers l'inscription
 var manage_button: Button # compte : vers la gestion
 var email_button: Button # gestion : enregistre ou retire l'adresse
+var selfie_button: Button # gestion : « Mon selfie »
 var cards_button: Button
 var settings_button: Button
 var quit_button: Button
@@ -115,10 +118,13 @@ func _ready() -> void:
 	pseudo_input = _add_field("Pseudo", "affiché en jeu", 32, false)
 	email_input = _add_field("E-mail", "facultatif", 254, false)
 	email_input.virtual_keyboard_type = LineEdit.KEYBOARD_TYPE_EMAIL_ADDRESS
+	birth_input = _add_field("Naissance", "JJ/MM/AAAA", 10, false)
+	birth_input.virtual_keyboard_type = LineEdit.KEYBOARD_TYPE_NUMBER
 	invitation_input = _add_field("Invitation", "code reçu", 64, false)
 	register_button = _add_button("Créer un compte", func(): _show_screen("inscription"))
 	manage_button = _add_button("Mon compte", func(): _show_screen("gestion"))
 	email_button = _add_button("Enregistrer l'e-mail", _save_email)
+	selfie_button = _add_button("Mon selfie", _open_selfie)
 	cards_button = _add_button("Cartes", func(): _open_page(Catalog.new()))
 	settings_button = _add_button("Réglages", func(): _open_page(Settings.new()))
 	quit_button = _add_button("Quitter", func(): get_tree().quit())
@@ -343,6 +349,8 @@ func _start_portraits() -> void:
 
 
 func _fun_preference() -> bool:
+	if players.session == "": # invité
+		return false
 	var prefs := ConfigFile.new()
 	prefs.load(PREFS_PATH)
 	return prefs.get_value("amusant", _instance_id, false) == true
@@ -365,10 +373,12 @@ func _on_fun_toggled(enabled: bool) -> void:
 
 func _on_portraits_loaded(available: bool, images: Dictionary, message: String) -> void:
 	_fun_available = available
+	if players.session == "":
+		message = "Mode amusant : réservé aux comptes"
 	var enabled := available and _fun_preference()
 	ThemeStore.set_portraits(images if enabled else {})
 	_refresh_theme()
-	_set_fun(available, enabled, false, message if enabled else "")
+	_set_fun(available, enabled, false, message if enabled or players.session == "" else "")
 
 
 func _set_fun(available: bool, checked: bool, pending := false, message := "") -> void:
@@ -490,7 +500,7 @@ func _show_screen(screen: String, message := "") -> void:
 		"accueil": [players_input],
 		"identification": [login_input, password_input],
 		"inscription": [login_input, pseudo_input, password_input, confirm_input, email_input,
-				invitation_input],
+				birth_input, invitation_input],
 		"menu": [_account_name, _account_statistics] if _session != "" else [],
 		"invite": [code_input],
 		"compte": [],
@@ -508,6 +518,7 @@ func _show_screen(screen: String, message := "") -> void:
 	guest_button.visible = screen == "accueil"
 	register_button.visible = screen == "identification"
 	email_button.visible = screen == "gestion"
+	selfie_button.visible = screen == "gestion"
 	cards_button.visible = screen == "menu"
 	settings_button.visible = screen == "menu"
 	manage_button.visible = screen == "menu" and _session != ""
@@ -614,11 +625,34 @@ func _register() -> void:
 		return
 	if not _check_new_password(password_input.text):
 		return
+	var birthdate := PlayersClient.parse_birthdate(birth_input.text)
+	if birthdate == "":
+		statut.text = "Date de naissance attendue : JJ/MM/AAAA"
+		return
 	play_button.disabled = true
 	statut.text = "Création du compte…"
 	_account_url = url
 	players.register(url, identifiant, pseudo, password_input.text, code,
-			email_input.text.strip_edges())
+			email_input.text.strip_edges(), birthdate)
+
+
+func _open_selfie() -> void:
+	var page := SelfieScreen.new()
+	page.setup(_account_url, _session)
+	page.session_refused.connect(func():
+		_close_page()
+		_on_session_refused())
+	page.erased.connect(_forget_portraits)
+	_open_page(page)
+
+
+# Les portraits gardés sur l'appareil, et ceux affichés.
+func _forget_portraits() -> void:
+	portrait_sync.cancel() # une réponse en vol ne les réécrit pas
+	PortraitSync.forget_all()
+	ThemeStore.set_portraits({})
+	_theme_changed = true
+	_rebuild_game()
 
 
 func _change_password() -> void:
@@ -658,6 +692,7 @@ func _on_logged_in(session: String, pseudo: String) -> void:
 	login_input.clear()
 	pseudo_input.clear()
 	invitation_input.clear()
+	birth_input.clear()
 	_save_account()
 	_show_screen("menu")
 
@@ -681,6 +716,7 @@ func _forget_account() -> void:
 	_pseudo = ""
 	_account_url = ""
 	_save_account()
+	_forget_portraits() # des visages : ils ne restent pas après la déconnexion
 
 
 func _on_bouton_connexion_pressed() -> void:
@@ -1080,11 +1116,21 @@ func _back_to_form(message: String) -> void:
 
 func _load_prefs() -> void:
 	var prefs := ConfigFile.new()
-	prefs.load(PREFS_PATH) # absent au premier lancement : valeurs par défaut
-	# Sur téléphone, le serveur de joueurs est sur une autre machine.
-	var mobile := OS.has_feature("mobile")
-	players_input.text = prefs.get_value("joueurs", "adresse",
-			"" if mobile else "http://127.0.0.1:%d" % PlayersClient.DEFAULT_PORT)
+	prefs.load(PREFS_PATH)
+
+	#var default_url := "http://127.0.0.1:%d" % PlayersClient.DEFAULT_PORT
+	var default_url := "https://aiematour.duckdns.org:16880"
+
+	#if OS.has_feature("web"):
+	#	default_url = "https://aiematour.duckdns.org:16880"
+
+	#if OS.has_feature("mobile"):
+	#	default_url = ""
+
+	players_input.text = prefs.get_value(
+		"joueurs", "adresse", default_url
+	)
+
 	code_input.text = prefs.get_value("serveur", "code", "")
 	servers.selected_id = prefs.get_value("joueurs", "instance", "")
 	_load_difficulty()

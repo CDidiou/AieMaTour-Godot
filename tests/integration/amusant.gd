@@ -17,8 +17,18 @@ func _initialize() -> void:
 
 
 func _run() -> void:
-	var lobby = await _connect()
+	await _forget_session() # laissée par un test précédent
+
+	# Un invité : case grisée, aucun visage.
+	var lobby = await _connect(true)
 	var picker = lobby.choice.picker
+	await _wait("réponse pour l'invité", func(): return "comptes" in picker.fun_message.text)
+	_check(picker.fun.disabled and not _is_portrait("golem"), "mode ouvert à un invité")
+	_check(not DirAccess.dir_exists_absolute(FOLDER), "portraits gardés pour un invité")
+	await _close(lobby)
+
+	lobby = await _connect()
+	picker = lobby.choice.picker
 	await _wait("mode proposé", func(): return not picker.fun.disabled and not picker.pending)
 	_check(not picker.fun.button_pressed, "mode coché sans l'avoir demandé")
 	_check(not DirAccess.dir_exists_absolute(FOLDER), "portraits téléchargés sans le mode")
@@ -64,6 +74,18 @@ func _run() -> void:
 	_check(not _is_portrait("golem"), "portrait resté après décochage")
 	await _close(lobby)
 
+	# La déconnexion efface les visages de l'appareil.
+	lobby = await _connect()
+	picker = lobby.choice.picker
+	await _wait("mode toujours proposé", func(): return not picker.fun.disabled and not picker.pending)
+	picker.fun.button_pressed = true
+	await _wait("portraits repris", func(): return not picker.pending and _is_portrait("golem"))
+	lobby.choice.disconnect_requested.emit()
+	lobby.logout_button.pressed.emit()
+	_check(not DirAccess.dir_exists_absolute(FOLDER), "portraits gardés après la déconnexion")
+	_check(not _is_portrait("golem"), "portrait gardé après la déconnexion")
+	await _close(lobby)
+
 	if not _failed:
 		print("[amusant] SUCCÈS")
 		quit(0)
@@ -73,15 +95,35 @@ func _is_portrait(key: String) -> bool:
 	return ThemeStore._portraits.has(key) and ThemeStore.texture(key) == ThemeStore._portraits[key]
 
 
-func _connect():
+func _forget_session() -> void:
 	var lobby = LobbyScene.instantiate()
 	root.add_child(lobby)
 	await process_frame
-	lobby.players_input.text = "127.0.0.1"
-	lobby.guest_button.pressed.emit()
+	if lobby._screen == "menu":
+		lobby.logout_button.pressed.emit()
+		await create_timer(0.5).timeout
+	lobby.queue_free()
+	await process_frame
+
+
+# En invité, ou avec le compte « alice », dont la session est reprise ensuite.
+func _connect(guest := false):
+	var lobby = LobbyScene.instantiate()
+	root.add_child(lobby)
+	await process_frame
+	if lobby._screen == "accueil":
+		lobby.players_input.text = "127.0.0.1"
+		if guest:
+			lobby.guest_button.pressed.emit()
+		else:
+			lobby.play_button.pressed.emit()
+			lobby.login_input.text = "alice"
+			lobby.password_input.text = "mot-de-passe-de-test"
+			lobby.play_button.pressed.emit()
+			await _wait("compte ouvert", func(): return lobby._screen == "menu")
 	lobby.play_button.pressed.emit()
 	lobby.play_button.pressed.emit()
-	await _wait("connexion d'un invité", func(): return lobby.choice.visible)
+	await _wait("connexion au serveur de jeu", func(): return lobby.choice.visible)
 	return lobby
 
 

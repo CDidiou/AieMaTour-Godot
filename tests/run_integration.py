@@ -207,6 +207,22 @@ def tester(args: argparse.Namespace, temporaire: Path) -> None:
         env_joueurs,
     )
 
+    # « Mon selfie » : une majeure et un mineur ; le portrait proposé diffère de
+    # l'image publiée à la main.
+    for nom, naissance in (("zoe", "1990-05-04"), ("tom", "2020-01-01")):
+        lancer(
+            f"Compte {nom}",
+            [*players, "compte", "ajouter", nom, "--naissance", naissance],
+            temporaire,
+            {**env_joueurs, "AIEMATOUR_MOT_DE_PASSE": "mot-de-passe-de-test"},
+        )
+    tires = temporaire / "portraits_de_zoe"
+    tires.mkdir()
+    shutil.copy(
+        joueurs / "portraits" / "references" / "portrait_ninja.png",
+        tires / "golem.png",
+    )
+
     with en_fond("joueurs", players, 8780, temporaire, env_joueurs):
         fixture = [python_serveur, str(INTEGRATION / "server_fixture.py")]
         with en_fond("serveur-rapide", fixture, 8767, temporaire, env):
@@ -224,6 +240,24 @@ def tester(args: argparse.Namespace, temporaire: Path) -> None:
         for nom in ("connexion_unique", "spectateur", "compte", "themes", "amusant"):
             with en_fond(f"serveur-{nom}", normal, 8765, temporaire, env):
                 jeu(nom, f"res://tests/integration/{nom}.gd")
+
+        # Entre deux passages, l'administrateur fait sa part.
+        for etape, ensuite in (
+            ("envoi", ["portraits", "proposer", "zoe", str(tires)]),
+            ("accord", ["portraits", "representant", "tests", "golem", "zoe"]),
+            ("effacement", None),
+        ):
+            with en_fond(f"serveur-selfie-{etape}", normal, 8765, temporaire, env):
+                commande = [godot, "--headless", "--path", str(CLIENT), "--script",
+                            "res://tests/integration/selfie.gd", "--", etape]
+                lancer(f"selfie : {etape}", commande, temporaire, env)
+            if ensuite:
+                lancer(
+                    f"Administrateur : {ensuite[1]}",
+                    [*players, *ensuite],
+                    temporaire,
+                    env_joueurs,
+                )
 
 
 def main() -> int:
