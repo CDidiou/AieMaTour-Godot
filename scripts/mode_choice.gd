@@ -4,18 +4,14 @@ extends Control
 signal solo_requested()
 signal duel_requested()
 signal disconnect_requested()
-signal theme_selected(theme_id: String)
-signal theme_retry_requested()
 
 const ThemeStore := preload("res://scripts/theme_store.gd")
+const ThemePicker := preload("res://scripts/theme_picker.gd")
 
 var difficulty: OptionButton
-var themes: OptionButton # thème de ce serveur de jeu
+var picker: ThemePicker # thème de ce serveur de jeu
 var title: Label
-var theme_message: Label
-var retry: Button
 var _busy := false
-var _theme_pending := false # pas de partie tant que le thème choisi n'est pas prêt
 
 var _message: Label
 var _statistics: Label
@@ -54,19 +50,9 @@ func _ready() -> void:
 	_statistics.hide()
 	column.add_child(_statistics)
 
-	column.add_child(_label("Thème", 20))
-	themes = OptionButton.new()
-	themes.custom_minimum_size = Vector2(0, 52)
-	themes.alignment = HORIZONTAL_ALIGNMENT_CENTER
-	themes.item_selected.connect(func(index: int): theme_selected.emit(themes.get_item_metadata(index)))
-	column.add_child(themes)
-	theme_message = _label("", 16)
-	theme_message.hide()
-	column.add_child(theme_message)
-	retry = _button("Réessayer")
-	retry.hide()
-	retry.pressed.connect(func(): theme_retry_requested.emit())
-	column.add_child(retry)
+	picker = ThemePicker.new()
+	picker.state_changed.connect(_update_buttons)
+	column.add_child(picker)
 
 	column.add_child(_label("Difficulté du solo", 20))
 	difficulty = OptionButton.new()
@@ -107,27 +93,9 @@ func set_busy(busy: bool) -> void:
 	_update_buttons()
 
 
-# Liste proposée : [[identifiant, nom], …], classique compris.
-func show_themes(entries: Array, selected: String) -> void:
-	themes.clear()
-	for entry in entries:
-		themes.add_item(entry[1])
-		themes.set_item_metadata(themes.item_count - 1, entry[0])
-		if entry[0] == selected:
-			themes.select(themes.item_count - 1)
-
-
-func set_theme_state(pending: bool, message := "", can_retry := false) -> void:
-	_theme_pending = pending
-	theme_message.text = message
-	theme_message.visible = message != ""
-	retry.visible = can_retry
-	_update_buttons()
-
-
 func _update_buttons() -> void:
-	_solo.disabled = _busy or _theme_pending
-	_duel.disabled = _busy or _theme_pending
+	_solo.disabled = _busy or picker.pending # pas de partie sans le thème choisi
+	_duel.disabled = _busy or picker.pending
 	difficulty.disabled = _busy
 
 

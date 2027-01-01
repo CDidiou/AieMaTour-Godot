@@ -35,6 +35,7 @@ var players: PlayersClient
 var theme_sync: ThemeSync
 var _instance_id := "" # serveur de jeu choisi : le thème est retenu pour lui
 var _theme_changed := false # le terrain est à reconstruire, hors partie
+var _spectators := 0 # à redire à un terrain reconstruit
 var _players_url := "" # serveur de joueurs dont vient la liste affichée
 var _wants_to_play := false # « Jouer » touché : le ticket suit la liste
 var code_input: LineEdit
@@ -152,9 +153,10 @@ func _ready() -> void:
 	add_child(theme_sync)
 	theme_sync.listed.connect(_on_themes_listed)
 	theme_sync.applied.connect(_on_theme_applied)
-	theme_sync.failed.connect(func(message: String): choice.set_theme_state(true, message, true))
-	choice.theme_selected.connect(_on_theme_selected)
-	choice.theme_retry_requested.connect(_start_themes)
+	theme_sync.failed.connect(func(message: String): _set_theme_state(true, message, true))
+	for picker in [choice.picker, room.picker]:
+		picker.theme_selected.connect(_on_theme_selected)
+		picker.retry_requested.connect(_start_themes)
 
 	servers = ServerList.new()
 	menu.add_child(servers)
@@ -267,8 +269,8 @@ func _start_themes() -> void:
 	var wanted := _theme_preference()
 	ThemeStore.select_classic() # jamais le thème d'un autre serveur
 	_refresh_theme()
-	choice.show_themes([[ThemeStore.DEFAULT_NAME, "Classique"]], ThemeStore.DEFAULT_NAME)
-	choice.set_theme_state(true,
+	_show_themes([[ThemeStore.DEFAULT_NAME, "Classique"]], ThemeStore.DEFAULT_NAME)
+	_set_theme_state(true,
 			"" if wanted in ["", ThemeStore.DEFAULT_NAME] else "Chargement du thème…")
 	theme_sync.start(_players_url, _instance_id, players.session)
 
@@ -288,7 +290,7 @@ func _on_themes_listed(list: Array, default_id: String) -> void:
 		entries.append([entry["id"], entry["nom"]])
 	if not entries.any(func(e): return e[0] == wanted): # retiré, ou liste inaccessible
 		entries.append([wanted, wanted])
-	choice.show_themes(entries, wanted)
+	_show_themes(entries, wanted)
 	_load_theme(wanted)
 
 
@@ -297,18 +299,31 @@ func _on_theme_selected(theme_id: String) -> void:
 	prefs.load(PREFS_PATH)
 	prefs.set_value("themes", _instance_id, theme_id)
 	prefs.save(PREFS_PATH)
+	for picker in [choice.picker, room.picker]:
+		picker.select(theme_id)
 	_load_theme(theme_id)
 
 
+# Les deux écrans où l'on choisit montrent la même chose.
+func _show_themes(entries: Array, selected: String) -> void:
+	for picker in [choice.picker, room.picker]:
+		picker.show_themes(entries, selected)
+
+
+func _set_theme_state(pending: bool, message := "", can_retry := false) -> void:
+	for picker in [choice.picker, room.picker]:
+		picker.set_state(pending, message, can_retry)
+
+
 func _load_theme(theme_id: String) -> void:
-	choice.set_theme_state(true,
+	_set_theme_state(true,
 			"" if theme_id == ThemeStore.DEFAULT_NAME else "Chargement du thème…")
 	theme_sync.apply(theme_id)
 
 
 func _on_theme_applied(_theme_id: String) -> void:
 	_refresh_theme()
-	choice.set_theme_state(false)
+	_set_theme_state(false)
 
 
 # Couleurs, polices et images sont lues à la construction des écrans. Une partie
@@ -329,6 +344,7 @@ func _rebuild_game() -> void:
 	remove_child(game)
 	game.queue_free()
 	_create_game()
+	game.set_spectators(_spectators)
 	move_child(game, index)
 
 
@@ -905,7 +921,8 @@ func _on_salon(salon: Dictionary) -> void:
 			opponent = participant
 	if not me.is_empty():
 		_my_name = me["pseudo"]
-		game.set_spectators(int(salon.get("spectateurs", 0)))
+		_spectators = int(salon.get("spectateurs", 0))
+		game.set_spectators(_spectators)
 	if not opponent.is_empty():
 		_opponent_name = opponent["pseudo"]
 	# Réponse à « quitter_salon » : je n'y suis plus.

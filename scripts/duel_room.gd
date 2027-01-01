@@ -2,6 +2,7 @@ extends Control
 # Salons du duel : liste, puis attente de l'adversaire. Le parent parle au serveur.
 
 const ThemeStore := preload("res://scripts/theme_store.gd")
+const ThemePicker := preload("res://scripts/theme_picker.gd")
 const UNRANKED_TEXT := "Un invité joue : ce duel ne compte pas dans les statistiques."
 
 signal create_requested()
@@ -12,6 +13,8 @@ signal leave_salon_requested()
 signal back_requested()
 
 var salon_id := "" # vide tant qu'on est sur la liste
+var picker: ThemePicker # dans le salon d'un joueur : le thème peut encore changer
+var _ready_sent := false # « Prêt » touché : le thème est figé pour la partie
 
 var _title: Label
 var _message: Label
@@ -43,10 +46,17 @@ func _ready() -> void:
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	column.add_child(scroll)
+	var body := VBoxContainer.new()
+	body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	body.add_theme_constant_override("separation", 20)
+	scroll.add_child(body)
 	_content = VBoxContainer.new()
-	_content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_content.add_theme_constant_override("separation", 12)
-	scroll.add_child(_content)
+	body.add_child(_content)
+	picker = ThemePicker.new()
+	picker.hide()
+	picker.state_changed.connect(_update_ready)
+	body.add_child(picker)
 
 	_main = _button("")
 	_main.pressed.connect(_on_main_pressed)
@@ -58,6 +68,9 @@ func _ready() -> void:
 
 func show_list(salons: Array) -> void:
 	salon_id = ""
+	picker.hide()
+	picker.locked = false
+	_ready_sent = false
 	_title.text = "Salons"
 	_main.text = "Créer un salon"
 	_main.disabled = false
@@ -114,7 +127,17 @@ func show_salon(salon: Dictionary, my_id: String) -> void:
 		_content.add_child(waiting)
 	_add_ranking_notice(salon)
 	_add_spectators(salon)
-	_main.disabled = me_ready
+	_ready_sent = me_ready
+	picker.show()
+	_update_ready()
+
+
+# « Prêt » attend le thème choisi ; une fois prêt, la partie peut commencer à tout
+# moment : le thème ne change plus.
+func _update_ready() -> void:
+	picker.locked = _ready_sent
+	if salon_id != "" and picker.visible:
+		_main.disabled = _ready_sent or picker.pending
 
 
 # Salon regardé, entre deux parties : rien à faire qu'attendre ou partir.
@@ -123,6 +146,7 @@ func show_watched(salon: Dictionary) -> void:
 	_title.text = "Salon " + salon_id
 	_back.text = "Quitter le salon"
 	_main.visible = false
+	picker.hide()
 	_clear()
 
 	for participant in salon["participants"]:
@@ -173,6 +197,8 @@ func _on_main_pressed() -> void:
 	if salon_id == "":
 		create_requested.emit()
 	else:
+		_ready_sent = true
+		_update_ready()
 		ready_requested.emit()
 
 

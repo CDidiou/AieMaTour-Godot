@@ -18,7 +18,7 @@ func _initialize() -> void:
 
 func _run() -> void:
 	var lobby = await _connect()
-	await _wait("liste des thèmes", func(): return lobby.choice.themes.item_count == 2 and _ready_to_play(lobby))
+	await _wait("liste des thèmes", func(): return lobby.choice.picker.themes.item_count == 2 and _ready_to_play(lobby))
 	_check(ThemeStore.current_name() == "classic", "classique attendu au premier passage")
 	_check(not FileAccess.file_exists("res://resources/themes/medieval.json"), "medieval encore embarqué")
 
@@ -60,16 +60,60 @@ func _run() -> void:
 	# Cache incomplet et hors d'atteinte : signalé, sans bascule silencieuse.
 	DirAccess.remove_absolute(ThemeCache.FILES + entry["sha256"])
 	lobby._start_themes()
-	await _wait("échec signalé", func(): return lobby.choice.retry.visible)
+	await _wait("échec signalé", func(): return lobby.choice.picker.retry.visible)
 	_check(not _ready_to_play(lobby), "partie possible sans le thème choisi")
-	_check("Thème" in lobby.choice.theme_message.text, "message absent")
+	_check("Thème" in lobby.choice.picker.message.text, "message absent")
 	_choose(lobby, "classic")
 	await _wait("retour au classique", func(): return _ready_to_play(lobby))
-	_check(ThemeStore.current_name() == "classic" and not lobby.choice.retry.visible, "classique non appliqué")
+	_check(ThemeStore.current_name() == "classic" and not lobby.choice.picker.retry.visible, "classique non appliqué")
+	await _close(lobby)
+
+	await _check_salon()
 
 	if not _failed:
 		print("[themes] SUCCÈS")
 		quit(0)
+
+
+# Dans le salon : changer de thème tant qu'on n'est pas prêt, jamais après.
+func _check_salon() -> void:
+	var lobby = await _connect()
+	await _wait("thèmes", func(): return lobby.choice.picker.themes.item_count == 2 and _ready_to_play(lobby))
+	var picker = lobby.room.picker
+	lobby.choice._duel.pressed.emit()
+	await process_frame
+	_check(not picker.visible, "choix du thème sur la liste des salons")
+	lobby.room._main.pressed.emit() # « Créer un salon »
+	await _wait("salon créé", func(): return picker.is_visible_in_tree() and not lobby.room._main.disabled)
+	_check(picker.themes.item_count == 2, "thèmes absents du salon")
+
+	_choose_in(picker, "classic")
+	await _wait("classique dans le salon", func(): return ThemeStore.current_name() == "classic")
+	_check(lobby.choice.picker.themes.get_selected_metadata() == "classic", "écrans en désaccord")
+	_choose_in(picker, "medieval")
+	_check(lobby.room._main.disabled and not picker.preview.visible, "prêt pendant le téléchargement")
+	await _wait("thème dans le salon", func(): return not lobby.room._main.disabled)
+	_check(ThemeStore.current_name() == "medieval", "thème non appliqué dans le salon")
+	_check(picker.preview.visible, "aperçu absent")
+	_check(lobby._theme_preference() == "medieval", "choix du salon non retenu")
+
+	lobby.room._main.pressed.emit() # « Prêt »
+	_check(picker.themes.disabled and lobby.room._main.disabled, "thème modifiable après « Prêt »")
+	await create_timer(0.5).timeout # la réponse du serveur ne le libère pas
+	_check(picker.themes.disabled and lobby.room._main.disabled, "thème libéré par le serveur")
+	lobby.room.go_back() # quitter le salon
+	await _wait("liste des salons", func(): return lobby.room.salon_id == "")
+	_check(not picker.visible and not picker.locked, "choix resté figé")
+	await _close(lobby)
+
+
+func _choose_in(picker, theme_id: String) -> void:
+	for index in picker.themes.item_count:
+		if picker.themes.get_item_metadata(index) == theme_id:
+			picker.themes.select(index)
+			picker.themes.item_selected.emit(index)
+			return
+	_check(false, "thème absent de la liste : " + theme_id)
 
 
 func _connect():
@@ -92,12 +136,7 @@ func _close(lobby) -> void:
 
 
 func _choose(lobby, theme_id: String) -> void:
-	for index in lobby.choice.themes.item_count:
-		if lobby.choice.themes.get_item_metadata(index) == theme_id:
-			lobby.choice.themes.select(index)
-			lobby.choice.themes.item_selected.emit(index)
-			return
-	_check(false, "thème absent de la liste : " + theme_id)
+	_choose_in(lobby.choice.picker, theme_id)
 
 
 func _ready_to_play(lobby) -> bool:

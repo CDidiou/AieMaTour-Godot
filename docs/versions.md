@@ -10,6 +10,7 @@ Résumé établi à partir des tags et de l'historique git.
 | v1.3 | 28/12/2026 | Connexion unique puis choix solo ou duel, découverte sur le réseau local, accès Internet en `wss://` | v5.0 |
 | v1.4 | 28/12/2026 | Spectateurs | v6.0, v6.1 |
 | 1.9.0 | 31/12/2026 | Thèmes téléchargés depuis le serveur de joueurs (0.4.0) ; `medieval` retiré de l'export | 7.1.0 |
+| 1.10.0 | 01/01/2027 | Thème modifiable dans le salon, aperçu des personnages | 7.1.0 |
 
 La correspondance avec le serveur est déduite des dates des tags et de la CI. Seul le couple client v1.4 et serveur v6.1 a été confirmé par un essai explicite pour ce document.
 
