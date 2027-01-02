@@ -17,6 +17,7 @@ const ThemeSync := preload("res://scripts/network/theme_sync.gd")
 const PortraitSync := preload("res://scripts/network/portrait_sync.gd")
 const SelfieScreen := preload("res://scripts/selfie_screen.gd")
 const PREFS_PATH := "user://client.cfg"
+const WEB_EXIT := "/" # version web : page quittée vers l'accueil du site
 const DIFFICULTIES := ["decouverte", "facile", "normal", "difficile", "expert"]
 const DIFFICULTY_LABELS := ["Découverte", "Facile", "Normal", "Difficile", "Expert"]
 const LIST_DELAY := 2.0 # secondes entre deux demandes de la liste des salons
@@ -127,7 +128,7 @@ func _ready() -> void:
 	selfie_button = _add_button("Mon selfie", _open_selfie)
 	cards_button = _add_button("Cartes", func(): _open_page(Catalog.new()))
 	settings_button = _add_button("Réglages", func(): _open_page(Settings.new()))
-	quit_button = _add_button("Quitter", func(): get_tree().quit())
+	quit_button = _add_button("Quitter", _quit)
 	# Ordre du menu : Jouer, Cartes, Réglages, Mon compte, Se déconnecter, Quitter.
 	var buttons := play_button.get_parent()
 	var wanted: Array[Button] = [play_button, guest_button, register_button, email_button,
@@ -203,9 +204,17 @@ func _notification(what: int) -> void:
 	elif choice.visible: # on quitte le serveur de jeu
 		_leave_to_main()
 	elif _screen in ["accueil", "menu"]:
-		get_tree().quit()
+		_quit()
 	else:
 		_on_bouton_retour_pressed()
+
+
+# Dans un navigateur il n'y a rien à fermer : on revient au site qui héberge le jeu.
+func _quit() -> void:
+	if OS.has_feature("web"):
+		JavaScriptBridge.eval("window.location.assign(%s)" % JSON.stringify(WEB_EXIT))
+	else:
+		get_tree().quit()
 
 
 func _process(delta: float) -> void:

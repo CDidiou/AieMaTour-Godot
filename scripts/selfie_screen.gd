@@ -36,6 +36,7 @@ var _session := ""
 var _images := {} # empreinte -> texture
 var _column: VBoxContainer
 var _dialog: FileDialog
+var _web_picked: JavaScriptObject # gardé tant que le navigateur peut répondre
 var _consented := false
 var _confirming := false # effacement : un second appui le confirme
 
@@ -373,7 +374,27 @@ func _render_erase() -> void:
 			_render()))
 
 
+# Un navigateur ne laisse pas Godot parcourir les fichiers : c'est la page qui demande.
+const WEB_PICKER := """
+window.aiematourPickPhoto = function (done) {
+	const input = document.createElement('input');
+	input.type = 'file';
+	input.accept = 'image/jpeg,image/png,image/webp';
+	input.onchange = function () {
+		if (input.files.length) input.files[0].arrayBuffer().then(done);
+	};
+	input.click();
+};
+"""
+
+
 func _choose() -> void:
+	if OS.has_feature("web"):
+		JavaScriptBridge.eval(WEB_PICKER, true)
+		_web_picked = JavaScriptBridge.create_callback(func(args: Array):
+			send_photo(JavaScriptBridge.js_buffer_to_packed_byte_array(args[0])))
+		JavaScriptBridge.get_interface("window").aiematourPickPhoto(_web_picked)
+		return
 	if _dialog == null:
 		_dialog = FileDialog.new()
 		_dialog.title = "Choisir une photo"
